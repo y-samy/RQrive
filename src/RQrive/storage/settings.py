@@ -40,8 +40,8 @@ MIN_CONCURRENCY = 1
 MAX_CONCURRENCY = 8
 MIN_SCREENSHOT_DPI = 72
 MAX_SCREENSHOT_DPI = 600
-MIN_SCREENSHOT_COMPRESSION = 1
-MAX_SCREENSHOT_COMPRESSION = 100
+MIN_SCREENSHOT_COMPRESSION_QUALITY = 1
+MAX_SCREENSHOT_COMPRESSION_QUALITY = 100
 
 
 def _default_download_dir() -> str:
@@ -53,14 +53,16 @@ def _is_kde_environment() -> bool:
         value = os.environ.get(var, "").lower()
         if "kde" in value or "plasma" in value:
             return True
-    return bool(os.environ.get("KDE_FULL_SESSION") or os.environ.get("KDE_SESSION_VERSION"))
+    return bool(
+        os.environ.get("KDE_FULL_SESSION") or os.environ.get("KDE_SESSION_VERSION")
+    )
 
 
 def detect_default_theme_id() -> str:
     if sys.platform == "darwin":
         return "shadcn"
     if sys.platform == "win32":
-        return "winui3"
+        return "fluent11"
     if _is_kde_environment():
         return "breeze"
     return "libadwaita"
@@ -81,9 +83,9 @@ def default_settings() -> dict[str, Any]:
         "gdocs_export_format": "docx",
         "gsheets_export_format": "xlsx",
         "gslides_export_format": "pptx",
-        "gdocs_screenshot_fallback": False,
-        "gdocs_screenshot_dpi": 300,
-        "gdocs_screenshot_compression": 75,
+        "gdocs_screenshot_fallback": True,
+        "gdocs_screenshot_dpi": 150,
+        "gdocs_screenshot_compression_quality": 80,
         "split_downloads_page": False,
         "theme_id": detect_default_theme_id(),
         "theme_mode": "system",
@@ -106,7 +108,7 @@ def _normalize_download_dir(value: Any, fallback: str) -> str:
         return fallback
     try:
         return str(Path(os.path.expandvars(value.strip())).expanduser().resolve())
-    except (OSError, RuntimeError, ValueError):
+    except OSError, RuntimeError, ValueError:
         return fallback
 
 
@@ -126,12 +128,14 @@ def validate_settings(raw: Any) -> dict[str, Any]:
         concurrency = defaults["concurrency"]
     try:
         concurrency = int(concurrency)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         concurrency = defaults["concurrency"]
     result["concurrency"] = max(MIN_CONCURRENCY, min(MAX_CONCURRENCY, concurrency))
 
     policy = raw.get("collision_policy", defaults["collision_policy"])
-    result["collision_policy"] = policy if policy in COLLISION_POLICIES else defaults["collision_policy"]
+    result["collision_policy"] = (
+        policy if policy in COLLISION_POLICIES else defaults["collision_policy"]
+    )
 
     def _legacy_shortcut_mode() -> str | None:
         raw_mode = raw.get("shortcut_mode")
@@ -159,7 +163,9 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     if raw_url_formats is None and "system_shortcut_formats" in raw:
         raw_url_formats = raw.get("system_shortcut_formats")
     result["url_shortcut_formats"] = normalize_url_shortcut_formats(
-        raw_url_formats if raw_url_formats is not None else defaults["url_shortcut_formats"]
+        raw_url_formats
+        if raw_url_formats is not None
+        else defaults["url_shortcut_formats"]
     )
 
     file_mode = raw.get("file_dedup_mode")
@@ -176,9 +182,13 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     else:
         result["file_dedup_mode"] = defaults["file_dedup_mode"]
 
-    file_kind = raw.get("file_dedup_shortcut_kind", defaults["file_dedup_shortcut_kind"])
+    file_kind = raw.get(
+        "file_dedup_shortcut_kind", defaults["file_dedup_shortcut_kind"]
+    )
     result["file_dedup_shortcut_kind"] = (
-        file_kind if file_kind in SHORTCUT_KINDS else defaults["file_dedup_shortcut_kind"]
+        file_kind
+        if file_kind in SHORTCUT_KINDS
+        else defaults["file_dedup_shortcut_kind"]
     )
 
     folder_mode = raw.get("folder_dedup_mode")
@@ -191,22 +201,32 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     else:
         result["folder_dedup_mode"] = defaults["folder_dedup_mode"]
 
-    folder_kind = raw.get("folder_dedup_shortcut_kind", defaults["folder_dedup_shortcut_kind"])
+    folder_kind = raw.get(
+        "folder_dedup_shortcut_kind", defaults["folder_dedup_shortcut_kind"]
+    )
     result["folder_dedup_shortcut_kind"] = (
-        folder_kind if folder_kind in SHORTCUT_KINDS else defaults["folder_dedup_shortcut_kind"]
+        folder_kind
+        if folder_kind in SHORTCUT_KINDS
+        else defaults["folder_dedup_shortcut_kind"]
     )
 
     gdocs_fmt = raw.get("gdocs_export_format", defaults["gdocs_export_format"])
     result["gdocs_export_format"] = (
-        gdocs_fmt if gdocs_fmt in GDOCS_EXPORT_FORMATS else defaults["gdocs_export_format"]
+        gdocs_fmt
+        if gdocs_fmt in GDOCS_EXPORT_FORMATS
+        else defaults["gdocs_export_format"]
     )
     gsheets_fmt = raw.get("gsheets_export_format", defaults["gsheets_export_format"])
     result["gsheets_export_format"] = (
-        gsheets_fmt if gsheets_fmt in GSHEETS_EXPORT_FORMATS else defaults["gsheets_export_format"]
+        gsheets_fmt
+        if gsheets_fmt in GSHEETS_EXPORT_FORMATS
+        else defaults["gsheets_export_format"]
     )
     gslides_fmt = raw.get("gslides_export_format", defaults["gslides_export_format"])
     result["gslides_export_format"] = (
-        gslides_fmt if gslides_fmt in GSLIDES_EXPORT_FORMATS else defaults["gslides_export_format"]
+        gslides_fmt
+        if gslides_fmt in GSLIDES_EXPORT_FORMATS
+        else defaults["gslides_export_format"]
     )
 
     sc_fb = raw.get("gdocs_screenshot_fallback", defaults["gdocs_screenshot_fallback"])
@@ -219,19 +239,23 @@ def validate_settings(raw: Any) -> dict[str, Any]:
         sc_dpi = defaults["gdocs_screenshot_dpi"]
     try:
         sc_dpi = int(sc_dpi)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         sc_dpi = defaults["gdocs_screenshot_dpi"]
-    result["gdocs_screenshot_dpi"] = max(MIN_SCREENSHOT_DPI, min(MAX_SCREENSHOT_DPI, sc_dpi))
+    result["gdocs_screenshot_dpi"] = max(
+        MIN_SCREENSHOT_DPI, min(MAX_SCREENSHOT_DPI, sc_dpi)
+    )
 
-    sc_comp = raw.get("gdocs_screenshot_compression", defaults["gdocs_screenshot_compression"])
+    sc_comp = raw.get(
+        "gdocs_screenshot_compression_quality", defaults["gdocs_screenshot_compression_quality"]
+    )
     if isinstance(sc_comp, bool):
-        sc_comp = defaults["gdocs_screenshot_compression"]
+        sc_comp = defaults["gdocs_screenshot_compression_quality"]
     try:
         sc_comp = int(sc_comp)
-    except (TypeError, ValueError):
-        sc_comp = defaults["gdocs_screenshot_compression"]
-    result["gdocs_screenshot_compression"] = max(
-        MIN_SCREENSHOT_COMPRESSION, min(MAX_SCREENSHOT_COMPRESSION, sc_comp)
+    except TypeError, ValueError:
+        sc_comp = defaults["gdocs_screenshot_compression_quality"]
+    result["gdocs_screenshot_compression_quality"] = max(
+        MIN_SCREENSHOT_COMPRESSION_QUALITY, min(MAX_SCREENSHOT_COMPRESSION_QUALITY, sc_comp)
     )
 
     split_page = raw.get("split_downloads_page", defaults["split_downloads_page"])
@@ -240,7 +264,11 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     )
 
     theme_id = raw.get("theme_id", defaults["theme_id"])
-    result["theme_id"] = theme_id.strip() if isinstance(theme_id, str) and theme_id.strip() else defaults["theme_id"]
+    result["theme_id"] = (
+        theme_id.strip()
+        if isinstance(theme_id, str) and theme_id.strip()
+        else defaults["theme_id"]
+    )
 
     mode = raw.get("theme_mode", defaults["theme_mode"])
     result["theme_mode"] = mode if mode in THEME_MODES else defaults["theme_mode"]
@@ -275,7 +303,9 @@ def validate_settings(raw: Any) -> dict[str, Any]:
 class SettingsStore:
     """Thread-safe JSON-backed key/value settings with validation."""
 
-    def __init__(self, path: str | os.PathLike[str], initial: dict[str, Any] | None = None):
+    def __init__(
+        self, path: str | os.PathLike[str], initial: dict[str, Any] | None = None
+    ):
         self._path = Path(path)
         self._lock = threading.RLock()
         self._values = self._load()
@@ -292,7 +322,9 @@ class SettingsStore:
         except FileNotFoundError:
             return default_settings()
         except (OSError, ValueError, TypeError) as exc:
-            log.warning("Could not read settings from %s (%s); using defaults", self._path, exc)
+            log.warning(
+                "Could not read settings from %s (%s); using defaults", self._path, exc
+            )
             return default_settings()
 
     @property

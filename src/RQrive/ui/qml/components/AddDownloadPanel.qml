@@ -23,7 +23,7 @@ AppCard {
     property string gslidesExportFormat: Settings.gslidesExportFormat
     property bool gdocsScreenshotFallback: Settings.gdocsScreenshotFallback
     property int gdocsScreenshotDpi: Settings.gdocsScreenshotDpi
-    property int gdocsScreenshotCompression: Settings.gdocsScreenshotCompression
+    property int gdocsScreenshotCompressionQuality: Settings.gdocsScreenshotCompressionQuality
     property bool useSelection: false
     property var selectedPaths: []
     property var previewResult: ({})
@@ -89,7 +89,7 @@ AppCard {
         var gslidesChanged = root.gslidesExportFormat !== Settings.gslidesExportFormat
         var scFbChanged = root.gdocsScreenshotFallback !== Settings.gdocsScreenshotFallback
         var scDpiChanged = root.gdocsScreenshotDpi !== Settings.gdocsScreenshotDpi
-        var scCompChanged = root.gdocsScreenshotCompression !== Settings.gdocsScreenshotCompression
+        var scCompChanged = root.gdocsScreenshotCompressionQuality !== Settings.gdocsScreenshotCompressionQuality
         return destChanged || policyChanged || folderScChanged || fileScChanged
                || fileDedupChanged || fileKindChanged || folderDedupChanged || folderKindChanged
                || gdocsChanged || gsheetsChanged || gslidesChanged
@@ -114,7 +114,7 @@ AppCard {
         Settings.setGslidesExportFormat(root.gslidesExportFormat)
         Settings.setGdocsScreenshotFallback(root.gdocsScreenshotFallback)
         Settings.setGdocsScreenshotDpi(root.gdocsScreenshotDpi)
-        Settings.setGdocsScreenshotCompression(root.gdocsScreenshotCompression)
+        Settings.setGdocsScreenshotCompressionQuality(root.gdocsScreenshotCompressionQuality)
     }
 
     function revertOptionsToDefaults() {
@@ -134,7 +134,7 @@ AppCard {
         root.gslidesExportFormat = Settings.gslidesExportFormat
         root.gdocsScreenshotFallback = Settings.gdocsScreenshotFallback
         root.gdocsScreenshotDpi = Settings.gdocsScreenshotDpi
-        root.gdocsScreenshotCompression = Settings.gdocsScreenshotCompression
+        root.gdocsScreenshotCompressionQuality = Settings.gdocsScreenshotCompressionQuality
         fileDedupCombo.syncIndex()
         fileShortcutKindCombo.syncIndex()
         folderDedupCombo.syncIndex()
@@ -306,7 +306,7 @@ AppCard {
                 gslides_export_format: root.gslidesExportFormat,
                 gdocs_screenshot_fallback: root.gdocsScreenshotFallback,
                 gdocs_screenshot_dpi: root.gdocsScreenshotDpi,
-                gdocs_screenshot_compression: root.gdocsScreenshotCompression
+                gdocs_screenshot_compression_quality: root.gdocsScreenshotCompressionQuality
             }
         )
         root.submitting = false
@@ -852,7 +852,7 @@ AppCard {
                     Layout.fillWidth: true
                     spacing: 12
 
-                    OptionLabel { text: "Enable Screenshot Fallback" }
+                    OptionLabel { text: "Docs Browser Capability Screenshot Fallback" }
                     SegmentedControl {
                         options: [
                             { value: "off", label: "Off" },
@@ -899,7 +899,7 @@ AppCard {
                             font.pixelSize: Theme.typography.xs
                             text: {
                                 var dpi = root.gdocsScreenshotDpi
-                                var comp = root.gdocsScreenshotCompression
+                                var comp = root.gdocsScreenshotCompressionQuality
                                 var mult = (dpi / 150.0) * (dpi / 150.0)
                                 var pixels = (8.5 * dpi) * (11.0 * dpi)
                                 var q = Math.max(0.01, Math.min(1.0, comp / 100.0))
@@ -921,13 +921,13 @@ AppCard {
                             size: "sm"
                             iconName: "minus"
                             implicitWidth: 26
-                            enabled: root.gdocsScreenshotCompression > 1
-                            onClicked: root.gdocsScreenshotCompression = Math.max(1, root.gdocsScreenshotCompression - 5)
+                            enabled: root.gdocsScreenshotCompressionQuality > 1
+                            onClicked: root.gdocsScreenshotCompressionQuality = Math.max(1, root.gdocsScreenshotCompressionQuality - 5)
                         }
                         Text {
                             Layout.preferredWidth: 36
                             horizontalAlignment: Text.AlignHCenter
-                            text: root.gdocsScreenshotCompression + "%"
+                            text: root.gdocsScreenshotCompressionQuality + "%"
                             color: Theme.colors.foreground
                             font.family: Theme.monoFontFamily
                             font.pixelSize: Theme.typography.xs
@@ -938,8 +938,8 @@ AppCard {
                             size: "sm"
                             iconName: "plus"
                             implicitWidth: 26
-                            enabled: root.gdocsScreenshotCompression < 100
-                            onClicked: root.gdocsScreenshotCompression = Math.min(100, root.gdocsScreenshotCompression + 5)
+                            enabled: root.gdocsScreenshotCompressionQuality < 100
+                            onClicked: root.gdocsScreenshotCompressionQuality = Math.min(100, root.gdocsScreenshotCompressionQuality + 5)
                         }
                     }
 

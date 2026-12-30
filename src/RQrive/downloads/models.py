@@ -88,7 +88,7 @@ def format_size(num_bytes: int | float | None) -> str:
         return "-"
     try:
         value = int(max(0, num_bytes))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return "-"
     try:
         return str(_hurry_size(value, system=_alternative_sizes))
@@ -122,7 +122,9 @@ def initials_from_name(name: str, email: str = "") -> str:
         source = (email or "").strip()
     if not source:
         return "?"
-    parts = [part for part in source.replace("_", " ").replace(".", " ").split() if part]
+    parts = [
+        part for part in source.replace("_", " ").replace(".", " ").split() if part
+    ]
     if len(parts) >= 2:
         return (parts[0][0] + parts[1][0]).upper()
     local = source.split("@", 1)[0]
@@ -246,7 +248,9 @@ class DownloadJob:
     destination_path: str = ""
     drive_folder_shortcut_mode: str = "follow"
     drive_file_shortcut_mode: str = "follow"
-    url_shortcut_formats: list[str] = field(default_factory=default_url_shortcut_formats)
+    url_shortcut_formats: list[str] = field(
+        default_factory=default_url_shortcut_formats
+    )
     file_dedup_mode: str = "copy"
     file_dedup_shortcut_kind: str = "symlink_fallback"
     folder_dedup_mode: str = "no_recursion"
@@ -256,7 +260,7 @@ class DownloadJob:
     gslides_export_format: str = "pptx"
     gdocs_screenshot_fallback: bool = False
     gdocs_screenshot_dpi: int = 300
-    gdocs_screenshot_compression: int = 75
+    gdocs_screenshot_compression_quality: int = 75
     selected_paths: list[str] | None = None
     notes: list[str] = field(default_factory=list)
     created_at: float = 0.0
@@ -302,8 +306,10 @@ class DownloadJob:
             gslides_export_format=self.gslides_export_format,
             gdocs_screenshot_fallback=self.gdocs_screenshot_fallback,
             gdocs_screenshot_dpi=self.gdocs_screenshot_dpi,
-            gdocs_screenshot_compression=self.gdocs_screenshot_compression,
-            selected_paths=list(self.selected_paths) if self.selected_paths is not None else None,
+            gdocs_screenshot_compression_quality=self.gdocs_screenshot_compression_quality,
+            selected_paths=list(self.selected_paths)
+            if self.selected_paths is not None
+            else None,
             notes=list(self.notes),
             created_at=self.created_at,
             started_at=self.started_at,
@@ -321,10 +327,23 @@ class DownloadJob:
         completed = status == JobStatus.COMPLETED
         if completed:
             progress = 1.0
-        elif self.pages_total > 0 and status in (JobStatus.DOWNLOADING, JobStatus.PAUSED):
+        elif self.pages_total > 0 and status in (
+            JobStatus.DOWNLOADING,
+            JobStatus.PAUSED,
+        ):
             progress = max(0.0, min(1.0, self.pages_done / self.pages_total))
         elif not self.size_known:
-            progress = -1.0 if status in (JobStatus.RESOLVING, JobStatus.DOWNLOADING, JobStatus.PAUSED, JobStatus.QUEUED) else 0.0
+            progress = (
+                -1.0
+                if status
+                in (
+                    JobStatus.RESOLVING,
+                    JobStatus.DOWNLOADING,
+                    JobStatus.PAUSED,
+                    JobStatus.QUEUED,
+                )
+                else 0.0
+            )
         elif self.total_bytes > 0:
             progress = max(0.0, min(1.0, self.downloaded_bytes / self.total_bytes))
         else:
@@ -335,12 +354,16 @@ class DownloadJob:
         failed_items = sum(1 for item in self.items if item.status == ITEM_FAILED)
         skipped_items = sum(1 for item in self.items if item.status == ITEM_SKIPPED)
         canceled_items = sum(1 for item in self.items if item.status == ITEM_CANCELED)
-        unsupported_items = sum(1 for item in self.items if item.status == ITEM_UNSUPPORTED)
+        unsupported_items = sum(
+            1 for item in self.items if item.status == ITEM_UNSUPPORTED
+        )
         total_items = len(self.items)
         active_item_count = max(0, total_items - canceled_items)
         downloadable_items = total_items - unsupported_items
         original_items = [
-            item for item in self.items if item.status not in (ITEM_SKIPPED, ITEM_UNSUPPORTED)
+            item
+            for item in self.items
+            if item.status not in (ITEM_SKIPPED, ITEM_UNSUPPORTED)
         ]
         original_total_bytes = sum(item.size for item in original_items)
         original_size_known = all(item.size_known for item in original_items)
@@ -350,7 +373,12 @@ class DownloadJob:
 
         speed = self.speed_bps if status == JobStatus.DOWNLOADING else 0.0
         eta = -1
-        if status == JobStatus.DOWNLOADING and speed > 0 and self.size_known and self.total_bytes > 0:
+        if (
+            status == JobStatus.DOWNLOADING
+            and speed > 0
+            and self.size_known
+            and self.total_bytes > 0
+        ):
             remaining = max(0, self.total_bytes - self.downloaded_bytes)
             eta = int(remaining / speed) if remaining else 0
             if remaining == 0:
@@ -362,11 +390,19 @@ class DownloadJob:
             if self.pages_total > 0:
                 detail = f"Capturing page {self.pages_done} of {self.pages_total}"
             else:
-                detail = f"Downloading {self.current_file}" if self.current_file else "Downloading..."
+                detail = (
+                    f"Downloading {self.current_file}"
+                    if self.current_file
+                    else "Downloading..."
+                )
         elif status == JobStatus.QUEUED:
             detail = "Waiting for a free slot"
         elif status == JobStatus.PAUSED:
-            detail = f"Paused at {self.current_file}" if self.current_file else "Paused - resume to continue"
+            detail = (
+                f"Paused at {self.current_file}"
+                if self.current_file
+                else "Paused - resume to continue"
+            )
         elif status == JobStatus.COMPLETED:
             if self.current_file:
                 detail = self.current_file
@@ -406,14 +442,26 @@ class DownloadJob:
             "downloadedBytes": self.downloaded_bytes,
             "totalBytes": self.total_bytes,
             "originalTotalBytes": original_total_bytes,
-            "downloadedText": format_size(self.downloaded_bytes) if (self.size_known or self.resolved) else "0 bytes",
-            "totalText": format_size(self.total_bytes) if self.size_known and self.resolved else "-",
-            "originalTotalText": format_size(original_total_bytes) if original_size_known and self.resolved else "-",
-            "remainingText": format_size(max(0, self.total_bytes - self.downloaded_bytes)) if self.size_known and self.resolved else "-",
+            "downloadedText": format_size(self.downloaded_bytes)
+            if (self.size_known or self.resolved)
+            else "0 bytes",
+            "totalText": format_size(self.total_bytes)
+            if self.size_known and self.resolved
+            else "-",
+            "originalTotalText": format_size(original_total_bytes)
+            if original_size_known and self.resolved
+            else "-",
+            "remainingText": format_size(
+                max(0, self.total_bytes - self.downloaded_bytes)
+            )
+            if self.size_known and self.resolved
+            else "-",
             "speedBps": speed,
             "speedText": format_speed(speed),
             "etaSeconds": eta,
-            "etaText": format_eta(eta) if eta >= 0 else ("-" if status != JobStatus.DOWNLOADING else "Calculating..."),
+            "etaText": format_eta(eta)
+            if eta >= 0
+            else ("-" if status != JobStatus.DOWNLOADING else "Calculating..."),
             "currentFile": self.current_file,
             "detailText": detail,
             "error": self.error,
@@ -435,15 +483,22 @@ class DownloadJob:
             "fileDedupShortcutKind": self.file_dedup_shortcut_kind,
             "folderDedupMode": self.folder_dedup_mode,
             "folderDedupShortcutKind": self.folder_dedup_shortcut_kind,
-            "selectedPaths": list(self.selected_paths) if self.selected_paths is not None else [],
+            "selectedPaths": list(self.selected_paths)
+            if self.selected_paths is not None
+            else [],
             "hasSelection": self.selected_paths is not None,
             "notes": list(self.notes),
-            "canPause": status in ACTIVE_STATUSES and not self.pause_requested and not self.cancel_requested,
+            "canPause": status in ACTIVE_STATUSES
+            and not self.pause_requested
+            and not self.cancel_requested,
             "canResume": status == JobStatus.PAUSED,
-            "canCancel": (status in ACTIVE_STATUSES or status == JobStatus.PAUSED) and not self.cancel_requested,
+            "canCancel": (status in ACTIVE_STATUSES or status == JobStatus.PAUSED)
+            and not self.cancel_requested,
             "canRetry": status in (JobStatus.FAILED, JobStatus.CANCELED),
             "canRemove": is_finished or status == JobStatus.PAUSED,
-            "canOpen": bool(self.destination_path) and status in (
+            "canOpen": bool(self.destination_path)
+            and status
+            in (
                 JobStatus.COMPLETED,
                 JobStatus.FAILED,
                 JobStatus.PAUSED,

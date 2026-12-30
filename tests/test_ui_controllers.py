@@ -53,7 +53,9 @@ class _StubManager:
         self.concurrency = 3
         self.jobs = {
             "active": _snapshot("active", "downloading", finished=False, created=5.0),
-            "queued": _snapshot("queued", "queued", finished=False, can_pause=True, created=4.0),
+            "queued": _snapshot(
+                "queued", "queued", finished=False, can_pause=True, created=4.0
+            ),
             "done": _snapshot("done", "completed", finished=True, created=3.0),
             "failed": _snapshot("failed", "failed", finished=True, created=2.0),
         }
@@ -126,14 +128,23 @@ def test_download_controller_validates_drive_input_locally(tmp_path: Path):
 
     assert controller.validateDriveInput("") != ""
     assert controller.validateDriveInput("not a drive link") != ""
-    assert controller.validateDriveInput("https://example.com/file/d/abcdefghijklmnop") != ""
+    assert (
+        controller.validateDriveInput("https://example.com/file/d/abcdefghijklmnop")
+        != ""
+    )
     assert controller.validateDriveInput("folderid12345") == ""
-    assert controller.validateDriveInput(
-        "https://drive.google.com/drive/folders/folderid12345"
-    ) == ""
-    assert controller.validateDriveInput(
-        "https://docs.google.com/document/d/abcdefghijklmnop/edit"
-    ) == ""
+    assert (
+        controller.validateDriveInput(
+            "https://drive.google.com/drive/folders/folderid12345"
+        )
+        == ""
+    )
+    assert (
+        controller.validateDriveInput(
+            "https://docs.google.com/document/d/abcdefghijklmnop/edit"
+        )
+        == ""
+    )
 
 
 def test_download_controller_batch_pause_cancel_and_clear_finished(tmp_path: Path):
@@ -143,7 +154,9 @@ def test_download_controller_batch_pause_cancel_and_clear_finished(tmp_path: Pat
     removed: list[str] = []
     controller.jobRemoved.connect(removed.append)
 
-    assert controller.pauseSelected(["queued", "active", "done", "missing", "queued"]) == 2
+    assert (
+        controller.pauseSelected(["queued", "active", "done", "missing", "queued"]) == 2
+    )
     assert manager.jobs["queued"]["status"] == "paused"
     assert manager.jobs["active"]["status"] == "paused"
     assert manager.jobs["done"]["status"] == "completed"
@@ -159,11 +172,16 @@ def test_download_controller_batch_pause_cancel_and_clear_finished(tmp_path: Pat
 
     # Only finished entries leave the queue; the untouched failed entry and all
     # canceled entries are removed, while any still-running entry stays put.
-    manager.jobs["running"] = _snapshot("running", "downloading", finished=False, created=1.0)
+    manager.jobs["running"] = _snapshot(
+        "running", "downloading", finished=False, created=1.0
+    )
     manager._emit({"type": "job_added", "job": dict(manager.jobs["running"])})
-    assert controller.clearFinishedSelected(
-        ["active", "queued", "done", "failed", "running", "missing"]
-    ) == 4
+    assert (
+        controller.clearFinishedSelected(
+            ["active", "queued", "done", "failed", "running", "missing"]
+        )
+        == 4
+    )
     assert sorted(manager.jobs) == ["running"]
     assert sorted(removed) == ["active", "done", "failed", "queued"]
     assert controller.hasJob("running") is True
@@ -223,7 +241,9 @@ def test_settings_controller_reset_all_settings(tmp_path: Path):
     changed: list[str] = []
     controller.concurrencyChanged.connect(lambda _v: changed.append("concurrency"))
     controller.collisionPolicyChanged.connect(lambda: changed.append("collision"))
-    controller.driveFolderShortcutModeChanged.connect(lambda: changed.append("folder_sc"))
+    controller.driveFolderShortcutModeChanged.connect(
+        lambda: changed.append("folder_sc")
+    )
     controller.driveFileShortcutModeChanged.connect(lambda: changed.append("file_sc"))
     controller.fileDedupModeChanged.connect(lambda: changed.append("file_dedup"))
     controller.folderDedupModeChanged.connect(lambda: changed.append("folder_dedup"))
@@ -261,7 +281,7 @@ def test_settings_controller_google_files_and_fallback_script(tmp_path: Path):
     assert controller.gslidesExportFormat == "pptx"
     assert controller.gdocsScreenshotFallback is False
     assert controller.gdocsScreenshotDpi == 300
-    assert controller.gdocsScreenshotCompression == 75
+    assert controller.gdocsScreenshotCompressionQuality == 75
 
     assert controller.setGdocsExportFormat("docx") is True
     assert controller.setGdocsExportFormat("bogus") is False
@@ -272,9 +292,12 @@ def test_settings_controller_google_files_and_fallback_script(tmp_path: Path):
     controller.setGdocsScreenshotDpi(999)
     assert controller.gdocsScreenshotDpi == 600
     controller.setGdocsScreenshotCompression(0)
-    assert controller.gdocsScreenshotCompression == 1
+    assert controller.gdocsScreenshotCompressionQuality == 1
 
-    assert preview_url("abc123") == "https://docs.google.com/document/d/abc123/preview?rm=minimal&tab=t.0"
+    assert (
+        preview_url("abc123")
+        == "https://docs.google.com/document/d/abc123/preview?rm=minimal&tab=t.0"
+    )
     script = build_capture_script(dpi=300, compression=90)
     assert "window.__RQRIVE_DPI = 300;" in script
     assert "window.__RQRIVE_QUALITY = 90;" in script
@@ -294,7 +317,9 @@ def test_settings_controller_dedup_modes_and_shortcut_formats(tmp_path: Path):
         lambda: mode_changes.append("file_shortcut")
     )
     controller.fileDedupModeChanged.connect(lambda: mode_changes.append("file_dedup"))
-    controller.folderDedupModeChanged.connect(lambda: mode_changes.append("folder_dedup"))
+    controller.folderDedupModeChanged.connect(
+        lambda: mode_changes.append("folder_dedup")
+    )
     controller.fileDedupShortcutKindChanged.connect(
         lambda: mode_changes.append("file_kind")
     )
@@ -398,7 +423,10 @@ def test_settings_controller_dedup_modes_and_shortcut_formats(tmp_path: Path):
     assert controller.setUrlShortcutFormat("linux_desktop", False) is False
     assert controller.urlShortcutFormats == ["linux_desktop"]
     assert controller.setUrlShortcutFormat("bogus", True) is False
-    assert controller.setUrlShortcutFormats(["macos_webloc", "windows_url", "bogus"]) is True
+    assert (
+        controller.setUrlShortcutFormats(["macos_webloc", "windows_url", "bogus"])
+        is True
+    )
     assert controller.urlShortcutFormats == ["windows_url", "macos_webloc"]
     assert controller.setUrlShortcutFormats([]) is False
     assert controller.setUrlShortcutFormats(["bogus"]) is False
@@ -494,21 +522,24 @@ def test_downloads_controller_normalizes_dedup_options(tmp_path: Path):
     settings = SettingsStore(tmp_path / "settings.json")
     controller = DownloadsController(manager, settings, auth_service=None)  # type: ignore[arg-type]
 
-    assert controller.addDownloadConfigured(
-        "https://drive.google.com/open?id=abc",
-        "acct_1",
-        str(tmp_path),
-        "rename",
-        "as_url",
-        "ignore",
-        ["linux_desktop", "windows_url"],
-        "hardlink",
-        "lnk",
-        "shortcut",
-        "lnk",
-        True,
-        ["a.txt", "Sub/b.txt"],
-    ) is True
+    assert (
+        controller.addDownloadConfigured(
+            "https://drive.google.com/open?id=abc",
+            "acct_1",
+            str(tmp_path),
+            "rename",
+            "as_url",
+            "ignore",
+            ["linux_desktop", "windows_url"],
+            "hardlink",
+            "lnk",
+            "shortcut",
+            "lnk",
+            True,
+            ["a.txt", "Sub/b.txt"],
+        )
+        is True
+    )
     first = manager.add_job_calls[-1]
     assert first["source_input"] == "https://drive.google.com/open?id=abc"
     assert first["drive_folder_shortcut_mode"] == "as_url"
@@ -528,21 +559,24 @@ def test_downloads_controller_normalizes_dedup_options(tmp_path: Path):
 
     from RQrive.downloads.paths import default_url_shortcut_formats
 
-    assert controller.addDownloadConfigured(
-        "file_abc",
-        "acct_1",
-        str(tmp_path),
-        "skip",
-        "bogus_mode",
-        "bogus_mode",
-        [],
-        "bogus_file_mode",
-        "bogus_kind",
-        "shortcut",
-        "bogus_folder_kind",
-        False,
-        [],
-    ) is True
+    assert (
+        controller.addDownloadConfigured(
+            "file_abc",
+            "acct_1",
+            str(tmp_path),
+            "skip",
+            "bogus_mode",
+            "bogus_mode",
+            [],
+            "bogus_file_mode",
+            "bogus_kind",
+            "shortcut",
+            "bogus_folder_kind",
+            False,
+            [],
+        )
+        is True
+    )
     second = manager.add_job_calls[-1]
     assert second["drive_folder_shortcut_mode"] == "follow"
     assert second["drive_file_shortcut_mode"] == "follow"
@@ -564,9 +598,13 @@ class _FakeOAuth:
     def exchange_token(self, oauth_token: str, android_id: str) -> MasterTokenResult:
         return self.exchange_map[oauth_token]
 
-    def perform_oauth(self, email: str, master_token: str, android_id: str) -> AccessTokenResult:
+    def perform_oauth(
+        self, email: str, master_token: str, android_id: str
+    ) -> AccessTokenResult:
         if master_token not in self.valid_masters:
-            raise ReauthRequiredError("Google no longer accepts the stored credentials.")
+            raise ReauthRequiredError(
+                "Google no longer accepts the stored credentials."
+            )
         self.mint_count += 1
         return AccessTokenResult(
             token=f"access-{self.mint_count}",
@@ -599,8 +637,12 @@ def _add_account(service, oauth, token, email, master, name):
 
 def test_accounts_controller_lists_accounts_and_selects_default(tmp_path: Path):
     service, _vault, oauth = _accounts_env(tmp_path)
-    alice = _add_account(service, oauth, "oauth-alice", "alice@example.com", "master-alice", "Alice")
-    bob = _add_account(service, oauth, "oauth-bob", "bob@example.com", "master-bob", "Bob")
+    alice = _add_account(
+        service, oauth, "oauth-alice", "alice@example.com", "master-alice", "Alice"
+    )
+    bob = _add_account(
+        service, oauth, "oauth-bob", "bob@example.com", "master-bob", "Bob"
+    )
     controller = AccountsController(service)
 
     assert controller.accountCount == 2
@@ -641,12 +683,18 @@ def test_accounts_controller_lists_accounts_and_selects_default(tmp_path: Path):
 
 def test_accounts_controller_removal_reopens_login_gate(tmp_path: Path):
     service, vault, oauth = _accounts_env(tmp_path)
-    alice = _add_account(service, oauth, "oauth-alice", "alice@example.com", "master-alice", "Alice")
-    bob = _add_account(service, oauth, "oauth-bob", "bob@example.com", "master-bob", "Bob")
+    alice = _add_account(
+        service, oauth, "oauth-alice", "alice@example.com", "master-alice", "Alice"
+    )
+    bob = _add_account(
+        service, oauth, "oauth-bob", "bob@example.com", "master-bob", "Bob"
+    )
     vault.delete_master_token(alice.id)
     with pytest.raises(ReauthRequiredError):
         service.refresh_account(alice.id)
-    assert service.get_account(alice.id).token_status == AccountStatus.NEEDS_REAUTH.value
+    assert (
+        service.get_account(alice.id).token_status == AccountStatus.NEEDS_REAUTH.value
+    )
 
     controller = AccountsController(service)
     events: list[tuple[str, str, str]] = []

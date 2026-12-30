@@ -1,6 +1,6 @@
 {
-  "id": "winui3",
-  "name": "WinUI 3 (Fluent)",
+  "id": "fluent11",
+  "name": "Fluent",
   "description": "Windows 11 Fluent Design tokens with Mica-inspired neutral layers and system accent blues.",
   "colors": {
     "light": {

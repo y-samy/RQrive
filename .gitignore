@@ -12,3 +12,5 @@ config.json
 .ruff_cache/
 .mypy_cache/
 *.egg-info/
+.vscode/
+.idea/

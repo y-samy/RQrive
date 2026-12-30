@@ -87,9 +87,13 @@ def build_runtime(
             gdocs_export_format=str(settings.get("gdocs_export_format", "pdf")),
             gsheets_export_format=str(settings.get("gsheets_export_format", "xlsx")),
             gslides_export_format=str(settings.get("gslides_export_format", "pptx")),
-            gdocs_screenshot_fallback=bool(settings.get("gdocs_screenshot_fallback", False)),
+            gdocs_screenshot_fallback=bool(
+                settings.get("gdocs_screenshot_fallback", False)
+            ),
             gdocs_screenshot_dpi=int(settings.get("gdocs_screenshot_dpi", 150)),
-            gdocs_screenshot_compression=int(settings.get("gdocs_screenshot_compression", 85)),
+            gdocs_screenshot_compression_quality=int(
+                settings.get("gdocs_screenshot_compression_quality", 85)
+            ),
         )
 
     manager = DownloadManager(
@@ -136,7 +140,7 @@ def _merge_chromium_flags(raw: str) -> str:
         kept: list[str] = []
         for token in tokens:
             if token.startswith(prefix):
-                values.extend(part for part in token[len(prefix):].split(",") if part)
+                values.extend(part for part in token[len(prefix) :].split(",") if part)
             else:
                 kept.append(token)
         for item in required:

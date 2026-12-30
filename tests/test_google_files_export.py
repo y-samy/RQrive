@@ -46,7 +46,9 @@ class _FakeExportClient:
 
     def open_download(self, item_id: str, offset: int = 0, abort=None) -> Any:
         self.download_calls.append((item_id, offset))
-        raise AssertionError("open_download should not be called for exportable Google files")
+        raise AssertionError(
+            "open_download should not be called for exportable Google files"
+        )
 
     def open_export(self, item_id: str, mime_type: str, abort=None) -> Any:
         self.export_calls.append((item_id, mime_type))
@@ -174,7 +176,7 @@ def test_readonly_google_doc_routes_403_to_screenshot_fallback(tmp_path: Path):
         options=ManagerOptions(
             gdocs_screenshot_fallback=True,
             gdocs_screenshot_dpi=200,
-            gdocs_screenshot_compression=90,
+            gdocs_screenshot_compression_quality=90,
         ),
         screenshot_fallback=fake_runner,
     )
@@ -201,7 +203,9 @@ def test_readonly_google_doc_routes_403_to_screenshot_fallback(tmp_path: Path):
         manager.shutdown(wait=True)
 
 
-def test_readonly_google_doc_without_fallback_runner_reports_clear_error(tmp_path: Path):
+def test_readonly_google_doc_without_fallback_runner_reports_clear_error(
+    tmp_path: Path,
+):
     item_id = "doc_readonly2"
     client = _FakeExportClient(
         items={item_id: DriveItem(id=item_id, name="Locked Doc", mime_type=GDOCS_MIME)},
@@ -251,7 +255,10 @@ def test_parse_capture_progress():
     from RQrive.downloads.qt_gdocs_capture import parse_capture_progress
 
     assert parse_capture_progress("RQRIVE_TOTAL_PAGES:12") == (0, 12)
-    assert parse_capture_progress("Exported page 3 of 12 (150 DPI, quality=85%)") == (3, 12)
+    assert parse_capture_progress("Exported page 3 of 12 (150 DPI, quality=85%)") == (
+        3,
+        12,
+    )
     assert parse_capture_progress("Export complete!") is None
     assert parse_capture_progress("RQRIVE_TOTAL_PAGES:0") is None
 
@@ -347,6 +354,3 @@ def test_maybe_finalize_waits_for_final_download_requested(tmp_path: Path):
     assert session.finished is True
     assert session.result_bytes > 0
     assert out_pdf.read_bytes().startswith(b"%PDF-")
-
-
-

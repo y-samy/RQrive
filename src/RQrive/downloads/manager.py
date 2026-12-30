@@ -27,7 +27,12 @@ import threading
 import time
 import uuid
 from collections import deque
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait as wait_futures
+from concurrent.futures import (
+    FIRST_COMPLETED,
+    Future,
+    ThreadPoolExecutor,
+    wait as wait_futures,
+)
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -118,7 +123,7 @@ class ManagerOptions:
     gslides_export_format: str = "pptx"
     gdocs_screenshot_fallback: bool = False
     gdocs_screenshot_dpi: int = 300
-    gdocs_screenshot_compression: int = 75
+    gdocs_screenshot_compression_quality: int = 75
 
 
 def _normalize_shortcut_mode(value: Any, fallback: str) -> str:
@@ -208,7 +213,7 @@ def _resolve_google_options(
     gslides_export_format: str | None = None,
     gdocs_screenshot_fallback: bool | None = None,
     gdocs_screenshot_dpi: int | None = None,
-    gdocs_screenshot_compression: int | None = None,
+    gdocs_screenshot_compression_quality: int | None = None,
 ) -> dict[str, Any]:
     gdocs_fmt = (
         gdocs_export_format
@@ -240,18 +245,22 @@ def _resolve_google_options(
         else bool(defaults.gdocs_screenshot_fallback)
     )
     try:
-        dpi = int(gdocs_screenshot_dpi if gdocs_screenshot_dpi is not None else defaults.gdocs_screenshot_dpi)
-    except (TypeError, ValueError):
+        dpi = int(
+            gdocs_screenshot_dpi
+            if gdocs_screenshot_dpi is not None
+            else defaults.gdocs_screenshot_dpi
+        )
+    except TypeError, ValueError:
         dpi = 300
     dpi = max(72, min(600, dpi))
 
     try:
         compression = int(
-            gdocs_screenshot_compression
-            if gdocs_screenshot_compression is not None
-            else defaults.gdocs_screenshot_compression
+            gdocs_screenshot_compression_quality
+            if gdocs_screenshot_compression_quality is not None
+            else defaults.gdocs_screenshot_compression_quality
         )
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         compression = 75
     compression = max(1, min(100, compression))
 
@@ -261,7 +270,7 @@ def _resolve_google_options(
         "gslides_export_format": gslides_fmt,
         "gdocs_screenshot_fallback": fallback,
         "gdocs_screenshot_dpi": dpi,
-        "gdocs_screenshot_compression": compression,
+        "gdocs_screenshot_compression_quality": compression,
     }
 
 
@@ -275,7 +284,10 @@ class DownloadManager:
         clock: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
-        screenshot_fallback: Callable[[str, str, str, Path, Callable[[], bool]], int | None] | None = None,
+        screenshot_fallback: Callable[
+            [str, str, str, Path, Callable[[], bool]], int | None
+        ]
+        | None = None,
     ):
         self._drive_factory = drive_factory
         self._listener = listener
@@ -310,7 +322,7 @@ class DownloadManager:
     def set_concurrency(self, value: int) -> None:
         try:
             new_value = max(1, min(8, int(value)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         with self._lock:
             if new_value == self._concurrency:
@@ -339,7 +351,7 @@ class DownloadManager:
         gslides_export_format: str | None = None,
         gdocs_screenshot_fallback: bool | None = None,
         gdocs_screenshot_dpi: int | None = None,
-        gdocs_screenshot_compression: int | None = None,
+        gdocs_screenshot_compression_quality: int | None = None,
         selected_paths: list[str] | None = None,
     ) -> dict[str, Any]:
         """Queue a new download job; returns its initial snapshot."""
@@ -350,11 +362,19 @@ class DownloadManager:
             raise InvalidDriveInput("Choose a destination folder.")
         try:
             destination_path = str(
-                Path(os.path.expandvars(str(destination).strip())).expanduser().resolve(strict=False)
+                Path(os.path.expandvars(str(destination).strip()))
+                .expanduser()
+                .resolve(strict=False)
             )
         except (OSError, RuntimeError, ValueError) as exc:
-            raise InvalidDriveInput("The destination folder path is not valid.") from exc
-        policy = collision_policy if collision_policy in ("rename", "overwrite", "skip") else "rename"
+            raise InvalidDriveInput(
+                "The destination folder path is not valid."
+            ) from exc
+        policy = (
+            collision_policy
+            if collision_policy in ("rename", "overwrite", "skip")
+            else "rename"
+        )
         resolved = _resolve_dedup_options(
             self._options,
             drive_folder_shortcut_mode=drive_folder_shortcut_mode,
@@ -372,9 +392,13 @@ class DownloadManager:
             gslides_export_format=gslides_export_format,
             gdocs_screenshot_fallback=gdocs_screenshot_fallback,
             gdocs_screenshot_dpi=gdocs_screenshot_dpi,
-            gdocs_screenshot_compression=gdocs_screenshot_compression,
+            gdocs_screenshot_compression_quality=gdocs_screenshot_compression_quality,
         )
-        selection = [str(path) for path in selected_paths] if selected_paths is not None else None
+        selection = (
+            [str(path) for path in selected_paths]
+            if selected_paths is not None
+            else None
+        )
 
         with self._lock:
             job_id = uuid.uuid4().hex[:12]
@@ -400,7 +424,9 @@ class DownloadManager:
                 gslides_export_format=google_opts["gslides_export_format"],
                 gdocs_screenshot_fallback=google_opts["gdocs_screenshot_fallback"],
                 gdocs_screenshot_dpi=google_opts["gdocs_screenshot_dpi"],
-                gdocs_screenshot_compression=google_opts["gdocs_screenshot_compression"],
+                gdocs_screenshot_compression_quality=google_opts[
+                    "gdocs_screenshot_compression_quality"
+                ],
                 selected_paths=selection,
                 created_at=self._wall_clock(),
             )
@@ -614,7 +640,9 @@ class DownloadManager:
                 except Exception:
                     pass
 
-    def set_item_included(self, job_id: str, relative_path: str, included: bool) -> bool:
+    def set_item_included(
+        self, job_id: str, relative_path: str, included: bool
+    ) -> bool:
         """Toggle a not-yet-finished item's inclusion (exploration during download)."""
         target = str(relative_path or "").replace("\\", "/").strip("/").casefold()
         if not target:
@@ -627,16 +655,25 @@ class DownloadManager:
                 (
                     entry
                     for entry in job.items
-                    if entry.relative_path.replace("\\", "/").strip("/").casefold() == target
+                    if entry.relative_path.replace("\\", "/").strip("/").casefold()
+                    == target
                 ),
                 None,
             )
             if item is None:
                 return False
-            if item.status == ITEM_UNSUPPORTED or item.status in (ITEM_DONE, ITEM_DOWNLOADING):
+            if item.status == ITEM_UNSUPPORTED or item.status in (
+                ITEM_DONE,
+                ITEM_DOWNLOADING,
+            ):
                 return False
             if included:
-                if item.status not in (ITEM_SKIPPED, ITEM_PAUSED, ITEM_CANCELED, ITEM_FAILED):
+                if item.status not in (
+                    ITEM_SKIPPED,
+                    ITEM_PAUSED,
+                    ITEM_CANCELED,
+                    ITEM_FAILED,
+                ):
                     return False
                 item.status = ITEM_PENDING
                 item.pause_requested = False
@@ -665,11 +702,17 @@ class DownloadManager:
                 (
                     entry
                     for entry in job.items
-                    if entry.relative_path.replace("\\", "/").strip("/").casefold() == target
+                    if entry.relative_path.replace("\\", "/").strip("/").casefold()
+                    == target
                 ),
                 None,
             )
-            if item is None or item.status in (ITEM_DONE, ITEM_UNSUPPORTED, ITEM_PAUSED, ITEM_CANCELED):
+            if item is None or item.status in (
+                ITEM_DONE,
+                ITEM_UNSUPPORTED,
+                ITEM_PAUSED,
+                ITEM_CANCELED,
+            ):
                 return False
             if item.status == ITEM_DOWNLOADING:
                 item.pause_requested = True
@@ -688,13 +731,18 @@ class DownloadManager:
             return False
         with self._lock:
             job = self._jobs.get(job_id)
-            if job is None or not job.resolved or job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
+            if (
+                job is None
+                or not job.resolved
+                or job.status in (JobStatus.COMPLETED, JobStatus.FAILED)
+            ):
                 return False
             item = next(
                 (
                     entry
                     for entry in job.items
-                    if entry.relative_path.replace("\\", "/").strip("/").casefold() == target
+                    if entry.relative_path.replace("\\", "/").strip("/").casefold()
+                    == target
                 ),
                 None,
             )
@@ -738,14 +786,23 @@ class DownloadManager:
             return False
         with self._lock:
             job = self._jobs.get(job_id)
-            if job is None or not job.resolved or job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
+            if (
+                job is None
+                or not job.resolved
+                or job.status in (JobStatus.COMPLETED, JobStatus.FAILED)
+            ):
                 return False
             resumed_any = False
             for entry in job.items:
                 norm = entry.relative_path.replace("\\", "/").strip("/").casefold()
                 if norm not in targets:
                     continue
-                if entry.status in (ITEM_PAUSED, ITEM_SKIPPED, ITEM_FAILED, ITEM_CANCELED):
+                if entry.status in (
+                    ITEM_PAUSED,
+                    ITEM_SKIPPED,
+                    ITEM_FAILED,
+                    ITEM_CANCELED,
+                ):
                     entry.status = ITEM_PENDING
                     entry.pause_requested = False
                     entry.cancel_requested = False
@@ -784,7 +841,11 @@ class DownloadManager:
             return False
         with self._lock:
             job = self._jobs.get(job_id)
-            if job is None or not job.resolved or job.status in (JobStatus.COMPLETED, JobStatus.FAILED):
+            if (
+                job is None
+                or not job.resolved
+                or job.status in (JobStatus.COMPLETED, JobStatus.FAILED)
+            ):
                 return False
             max_slots = max(1, self._concurrency)
             if len(targets) > max_slots:
@@ -865,11 +926,16 @@ class DownloadManager:
                 (
                     entry
                     for entry in job.items
-                    if entry.relative_path.replace("\\", "/").strip("/").casefold() == target
+                    if entry.relative_path.replace("\\", "/").strip("/").casefold()
+                    == target
                 ),
                 None,
             )
-            if item is None or item.status in (ITEM_DONE, ITEM_UNSUPPORTED, ITEM_CANCELED):
+            if item is None or item.status in (
+                ITEM_DONE,
+                ITEM_UNSUPPORTED,
+                ITEM_CANCELED,
+            ):
                 return False
             if item.status == ITEM_DOWNLOADING:
                 item.cancel_requested = True
@@ -906,7 +972,8 @@ class DownloadManager:
         while time.monotonic() < deadline:
             with self._lock:
                 busy = bool(self._running) or any(
-                    job.status in (JobStatus.QUEUED, JobStatus.RESOLVING, JobStatus.DOWNLOADING)
+                    job.status
+                    in (JobStatus.QUEUED, JobStatus.RESOLVING, JobStatus.DOWNLOADING)
                     for job in self._jobs.values()
                 )
             if not busy:
@@ -957,8 +1024,14 @@ class DownloadManager:
             log.exception("Unhandled error while executing download job %s", job_id)
             with self._lock:
                 job = self._jobs.get(job_id)
-                if job is not None and job.status not in FINISHED_STATUSES and job.status != JobStatus.PAUSED:
-                    self._finalize_locked(job, JobStatus.FAILED, self._friendly_error(exc))
+                if (
+                    job is not None
+                    and job.status not in FINISHED_STATUSES
+                    and job.status != JobStatus.PAUSED
+                ):
+                    self._finalize_locked(
+                        job, JobStatus.FAILED, self._friendly_error(exc)
+                    )
         finally:
             with self._lock:
                 self._running.discard(job_id)
@@ -1036,7 +1109,9 @@ class DownloadManager:
             folder_to_prepare = (
                 job.kind == "folder"
                 and job.destination_path
-                and not (job.items and all(item.status == ITEM_SKIPPED for item in job.items))
+                and not (
+                    job.items and all(item.status == ITEM_SKIPPED for item in job.items)
+                )
             )
             root_dir = Path(job.destination_path) if folder_to_prepare else None
             directories = list(job.directories) if folder_to_prepare else []
@@ -1049,7 +1124,9 @@ class DownloadManager:
                     if relative:
                         safe_join(root_dir, relative).mkdir(parents=True, exist_ok=True)
             except OSError as exc:
-                self._fail_job(job_id, f"Couldn't create destination folder: {exc.strerror or exc}")
+                self._fail_job(
+                    job_id, f"Couldn't create destination folder: {exc.strerror or exc}"
+                )
                 return
 
         # Run normal items dynamically bounded by self._concurrency so any
@@ -1125,7 +1202,9 @@ class DownloadManager:
                             else:
                                 max_slots = max(1, min(pool_workers, self._concurrency))
                                 priority_list = self._priority_items.get(job_id, [])
-                                priority_rank = {p: idx for idx, p in enumerate(priority_list)}
+                                priority_rank = {
+                                    p: idx for idx, p in enumerate(priority_list)
+                                }
                                 pending_entries = [
                                     entry
                                     for entry in job.items
@@ -1136,15 +1215,27 @@ class DownloadManager:
                                 if priority_rank and pending_entries:
                                     pending_entries.sort(
                                         key=lambda entry: priority_rank.get(
-                                            entry.relative_path.replace("\\", "/").strip("/").casefold(),
+                                            entry.relative_path.replace("\\", "/")
+                                            .strip("/")
+                                            .casefold(),
                                             len(priority_rank),
                                         )
                                     )
                                 while pending_entries and len(in_flight) < max_slots:
                                     next_entry = pending_entries.pop(0)
-                                    norm_key = next_entry.relative_path.replace("\\", "/").strip("/").casefold()
+                                    norm_key = (
+                                        next_entry.relative_path.replace("\\", "/")
+                                        .strip("/")
+                                        .casefold()
+                                    )
                                     if norm_key in priority_rank:
-                                        remaining = [p for p in self._priority_items.get(job_id, []) if p != norm_key]
+                                        remaining = [
+                                            p
+                                            for p in self._priority_items.get(
+                                                job_id, []
+                                            )
+                                            if p != norm_key
+                                        ]
                                         if remaining:
                                             self._priority_items[job_id] = remaining
                                         else:
@@ -1175,7 +1266,9 @@ class DownloadManager:
             with self._lock:
                 job = self._jobs.get(job_id)
                 if job is not None:
-                    err_src = auth_failed_item.error if auth_failed_item is not None else ""
+                    err_src = (
+                        auth_failed_item.error if auth_failed_item is not None else ""
+                    )
                     message = job.error or err_src or "Re-authentication required."
                     self._finalize_locked(job, JobStatus.FAILED, message)
             return
@@ -1436,9 +1529,7 @@ class DownloadManager:
             )
             if not source_ok:
                 item.status = ITEM_FAILED
-                item.error = (
-                    f"Couldn't create shortcut {target.name}: the first copy is not available."
-                )
+                item.error = f"Couldn't create shortcut {target.name}: the first copy is not available."
                 self._recalc_locked(job)
                 self._emit_job_locked("job_updated", job)
                 return True, "failed"
@@ -1446,7 +1537,11 @@ class DownloadManager:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 length = self._write_local_shortcut_for_item(item, source, target)
             except (OSError, ValueError) as exc:
-                detail = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
+                detail = (
+                    exc.strerror
+                    if isinstance(exc, OSError) and exc.strerror
+                    else str(exc)
+                )
                 item.status = ITEM_FAILED
                 item.error = f"Couldn't create shortcut {target.name}: {detail}"
                 self._recalc_locked(job)
@@ -1498,9 +1593,13 @@ class DownloadManager:
             policy = job.collision_policy
             if not item.local_path:
                 if job.kind == "folder":
-                    candidate = safe_join(Path(job.destination_path), item.relative_path, item.name)
+                    candidate = safe_join(
+                        Path(job.destination_path), item.relative_path, item.name
+                    )
                 else:
-                    candidate = Path(job.destination) / sanitize_filename(item.name, "download")
+                    candidate = Path(job.destination) / sanitize_filename(
+                        item.name, "download"
+                    )
                 target, skip = resolve_collision(
                     candidate, policy, is_dir=False, reserved=self._reserved
                 )
@@ -1522,25 +1621,27 @@ class DownloadManager:
             if item.is_google_native and not item.export_mime_type:
                 label = item.native_label or "Google Docs/Sheets/Slides/Colab"
                 item.status = ITEM_FAILED
-                item.error = (
-                    f"{label} has no original binary file to download."
-                )
+                item.error = f"{label} has no original binary file to download."
                 self._emit_job_locked("job_updated", job)
                 return "failed"
 
             is_export = bool(item.export_mime_type)
             screenshot_fallback_enabled = bool(job.gdocs_screenshot_fallback)
             screenshot_dpi = int(job.gdocs_screenshot_dpi)
-            screenshot_compression = int(job.gdocs_screenshot_compression)
+            screenshot_compression = int(job.gdocs_screenshot_compression_quality)
 
-            handled, dedup_result = self._handle_dedup_item_locked(job_id, job, item, target)
+            handled, dedup_result = self._handle_dedup_item_locked(
+                job_id, job, item, target
+            )
             if handled:
                 return dedup_result
 
             if item.is_link:
                 try:
                     shortcut_format = item.shortcut_format or (
-                        item.shortcut_formats[0] if item.shortcut_formats else "windows_url"
+                        item.shortcut_formats[0]
+                        if item.shortcut_formats
+                        else "windows_url"
                     )
                     name = Path(item.name).stem or item.name or "Shortcut"
                     body = build_formatted_url_shortcut(
@@ -1578,7 +1679,9 @@ class DownloadManager:
                 target.parent.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
                 item.status = ITEM_FAILED
-                item.error = f"Couldn't create destination folder: {exc.strerror or exc}"
+                item.error = (
+                    f"Couldn't create destination folder: {exc.strerror or exc}"
+                )
                 self._emit_job_locked("job_updated", job)
                 return "failed"
 
@@ -1663,9 +1766,13 @@ class DownloadManager:
 
             try:
                 if is_export:
-                    response = client.open_export(item.item_id, item.export_mime_type, abort=abort_cb)
+                    response = client.open_export(
+                        item.item_id, item.export_mime_type, abort=abort_cb
+                    )
                 else:
-                    response = client.open_download(item.item_id, offset=offset, abort=abort_cb)
+                    response = client.open_download(
+                        item.item_id, offset=offset, abort=abort_cb
+                    )
             except DownloadAborted:
                 continue
             except ReauthRequiredError as exc:
@@ -1695,7 +1802,12 @@ class DownloadManager:
                         abort_cb=abort_cb,
                         export_error=exc,
                     )
-                if exc.status_code == 416 and item.size_known and offset > 0 and offset >= item.size:
+                if (
+                    exc.status_code == 416
+                    and item.size_known
+                    and offset > 0
+                    and offset >= item.size
+                ):
                     actual_size = offset
                     completed = True
                     break
@@ -1710,10 +1822,14 @@ class DownloadManager:
                             self._recalc_locked(job)
                             self._emit_job_locked("job_updated", job)
                     continue
-                return self._mark_item_failed(job_id, item, str(exc) or "Google Drive rejected the download.")
+                return self._mark_item_failed(
+                    job_id, item, str(exc) or "Google Drive rejected the download."
+                )
             except (RateLimitError, TransientDriveError, TokenRefreshError) as exc:
                 if attempt >= opts.max_retries:
-                    return self._mark_item_failed(job_id, item, str(exc) or "Google Drive request failed.")
+                    return self._mark_item_failed(
+                        job_id, item, str(exc) or "Google Drive request failed."
+                    )
                 retry_after = getattr(exc, "retry_after", None)
                 delay = self._retry_delay(attempt, retry_after)
                 attempt += 1
@@ -1721,9 +1837,15 @@ class DownloadManager:
                     continue
                 continue
             except (AuthError, DriveApiError) as exc:
-                return self._mark_item_failed(job_id, item, str(exc) or "Google Drive request failed.")
+                return self._mark_item_failed(
+                    job_id, item, str(exc) or "Google Drive request failed."
+                )
             except Exception as exc:  # noqa: BLE001
-                log.warning("Unexpected error opening download for %s: %s", item.item_id, type(exc).__name__)
+                log.warning(
+                    "Unexpected error opening download for %s: %s",
+                    item.item_id,
+                    type(exc).__name__,
+                )
                 return self._mark_item_failed(job_id, item, self._friendly_error(exc))
 
             status_code = int(getattr(response, "status_code", 200))
@@ -1737,7 +1859,9 @@ class DownloadManager:
                 with self._lock:
                     job = self._jobs.get(job_id)
                     if job is not None:
-                        self._samples[job_id] = deque([(self._clock(), job.downloaded_bytes)])
+                        self._samples[job_id] = deque(
+                            [(self._clock(), job.downloaded_bytes)]
+                        )
                         self._recalc_locked(job)
             else:
                 file_mode = "ab" if offset > 0 else "wb"
@@ -1765,7 +1889,9 @@ class DownloadManager:
             except OSError as exc:
                 self._close_response(response)
                 return self._mark_item_failed(
-                    job_id, item, f"Couldn't write to {target.name}: {exc.strerror or exc}"
+                    job_id,
+                    item,
+                    f"Couldn't write to {target.name}: {exc.strerror or exc}",
                 )
             finally:
                 self._close_response(response)
@@ -1812,9 +1938,13 @@ class DownloadManager:
                         self._emit_job_locked("job_updated", job)
                 if attempt > opts.max_retries:
                     return self._mark_item_failed(
-                        job_id, item, "Network connection was interrupted. Retry to resume the download."
+                        job_id,
+                        item,
+                        "Network connection was interrupted. Retry to resume the download.",
                     )
-                if not self._sleep_abortable(job_id, self._retry_delay(attempt - 1, None)):
+                if not self._sleep_abortable(
+                    job_id, self._retry_delay(attempt - 1, None)
+                ):
                     continue
                 continue
 
@@ -1830,9 +1960,13 @@ class DownloadManager:
                         self._emit_job_locked("job_updated", job)
                 if attempt > opts.max_retries:
                     return self._mark_item_failed(
-                        job_id, item, "The download ended before the whole file was received."
+                        job_id,
+                        item,
+                        "The download ended before the whole file was received.",
                     )
-                if not self._sleep_abortable(job_id, self._retry_delay(attempt - 1, None)):
+                if not self._sleep_abortable(
+                    job_id, self._retry_delay(attempt - 1, None)
+                ):
                     continue
                 continue
             completed = True
@@ -1878,7 +2012,9 @@ class DownloadManager:
             self._emit_job_locked("job_updated", job)
         return "done"
 
-    def _report_progress(self, job_id: str, item: DownloadItem, new_downloaded: int) -> str | None:
+    def _report_progress(
+        self, job_id: str, item: DownloadItem, new_downloaded: int
+    ) -> str | None:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None:
@@ -1969,7 +2105,7 @@ class DownloadManager:
             )
             accepts_progress = "progress_cb" in sig.parameters or has_var_kw
             accepts_account = "account_id" in sig.parameters or has_var_kw
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             accepts_progress = False
             accepts_account = False
 
@@ -2047,7 +2183,9 @@ class DownloadManager:
             return "failed"
 
     # ================================================================== finalize
-    def _finalize_locked(self, job: DownloadJob, status: JobStatus, error: str = "") -> None:
+    def _finalize_locked(
+        self, job: DownloadJob, status: JobStatus, error: str = ""
+    ) -> None:
         job.status = status
         job.error = error
         job.speed_bps = 0.0
@@ -2145,7 +2283,7 @@ class DownloadManager:
         opts = self._options
         if retry_after is not None:
             return max(0.0, min(opts.retry_max_delay, retry_after))
-        base = min(opts.retry_max_delay, opts.retry_base_delay * (2 ** attempt))
+        base = min(opts.retry_max_delay, opts.retry_base_delay * (2**attempt))
         return base * random.uniform(0.75, 1.0)
 
     def _recalc_locked(self, job: DownloadJob) -> None:
@@ -2162,7 +2300,12 @@ class DownloadManager:
         job.total_bytes = total
         job.downloaded_bytes = downloaded
         job.size_known = size_known
-        if job.status == JobStatus.DOWNLOADING and job.speed_bps > 0 and size_known and total > 0:
+        if (
+            job.status == JobStatus.DOWNLOADING
+            and job.speed_bps > 0
+            and size_known
+            and total > 0
+        ):
             remaining = max(0, total - downloaded)
             job.eta_seconds = int(remaining / job.speed_bps) if remaining > 0 else -1
         else:
@@ -2206,11 +2349,18 @@ class DownloadManager:
                 if item.file_hash:
                     part_path = part_file_path(Path(item.local_path), item.file_hash)
                 else:
-                    part_path = Path(item.local_path).with_name(Path(item.local_path).name + ".part")
+                    part_path = Path(item.local_path).with_name(
+                        Path(item.local_path).name + ".part"
+                    )
                 self._remove_file_quietly(part_path)
             item.local_path = ""
             item.downloaded = 0
-            if reset_to_pending and item.status in (ITEM_FAILED, ITEM_CANCELED, ITEM_DOWNLOADING, ITEM_PENDING):
+            if reset_to_pending and item.status in (
+                ITEM_FAILED,
+                ITEM_CANCELED,
+                ITEM_DOWNLOADING,
+                ITEM_PENDING,
+            ):
                 item.status = ITEM_PENDING
                 item.error = ""
 

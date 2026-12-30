@@ -119,7 +119,8 @@ class DownloadListModel(QAbstractListModel):
         self._rows: list[dict[str, Any]] = []
         self._row_ids: dict[str, int] = {}
         self._role_names = {
-            Qt.ItemDataRole.UserRole + index: name for index, name in enumerate(SNAPSHOT_ROLES)
+            Qt.ItemDataRole.UserRole + index: name
+            for index, name in enumerate(SNAPSHOT_ROLES)
         }
         self._all_roles = list(self._role_names.keys())
 
@@ -182,7 +183,9 @@ class DownloadListModel(QAbstractListModel):
         return list(self._rows)
 
     def _reindex(self) -> None:
-        self._row_ids = {str(row.get("id", "")): index for index, row in enumerate(self._rows)}
+        self._row_ids = {
+            str(row.get("id", "")): index for index, row in enumerate(self._rows)
+        }
 
     def counts(self) -> dict[str, int]:
         result = {
@@ -405,7 +408,10 @@ class DownloadsController(QObject):
         account = self._auth.get_account(account_id) if self._auth is not None else None
         if self._auth is not None and account is None:
             raise ValueError("The selected account no longer exists.")
-        if account is not None and account.token_status == AccountStatus.NEEDS_REAUTH.value:
+        if (
+            account is not None
+            and account.token_status == AccountStatus.NEEDS_REAUTH.value
+        ):
             raise ValueError(
                 f"Sign in again for {account.email} before downloading with this account."
             )
@@ -433,7 +439,9 @@ class DownloadsController(QObject):
                 self._settings.get("drive_file_shortcut_mode", "follow")
             ),
             "url_shortcut_formats": list(
-                self._settings.get("url_shortcut_formats", default_url_shortcut_formats())
+                self._settings.get(
+                    "url_shortcut_formats", default_url_shortcut_formats()
+                )
             ),
             "file_dedup_mode": str(self._settings.get("file_dedup_mode", "copy")),
             "file_dedup_shortcut_kind": str(
@@ -449,20 +457,30 @@ class DownloadsController(QObject):
 
     def _settings_google_options(self) -> dict[str, Any]:
         return {
-            "gdocs_export_format": str(self._settings.get("gdocs_export_format", "docx")),
-            "gsheets_export_format": str(self._settings.get("gsheets_export_format", "xlsx")),
-            "gslides_export_format": str(self._settings.get("gslides_export_format", "pptx")),
+            "gdocs_export_format": str(
+                self._settings.get("gdocs_export_format", "docx")
+            ),
+            "gsheets_export_format": str(
+                self._settings.get("gsheets_export_format", "xlsx")
+            ),
+            "gslides_export_format": str(
+                self._settings.get("gslides_export_format", "pptx")
+            ),
             "gdocs_screenshot_fallback": bool(
                 self._settings.get("gdocs_screenshot_fallback", False)
             ),
-            "gdocs_screenshot_dpi": int(self._settings.get("gdocs_screenshot_dpi", 300)),
-            "gdocs_screenshot_compression": int(
-                self._settings.get("gdocs_screenshot_compression", 75)
+            "gdocs_screenshot_dpi": int(
+                self._settings.get("gdocs_screenshot_dpi", 300)
+            ),
+            "gdocs_screenshot_compression_quality": int(
+                self._settings.get("gdocs_screenshot_compression_quality", 75)
             ),
         }
 
     @staticmethod
-    def _merge_google_options(defaults: dict[str, Any], overrides: Any) -> dict[str, Any]:
+    def _merge_google_options(
+        defaults: dict[str, Any], overrides: Any
+    ) -> dict[str, Any]:
         merged = dict(defaults)
         if isinstance(overrides, dict):
             for key in (
@@ -471,7 +489,7 @@ class DownloadsController(QObject):
                 "gslides_export_format",
                 "gdocs_screenshot_fallback",
                 "gdocs_screenshot_dpi",
-                "gdocs_screenshot_compression",
+                "gdocs_screenshot_compression_quality",
             ):
                 if key in overrides and overrides[key] is not None:
                     merged[key] = overrides[key]
@@ -505,7 +523,9 @@ class DownloadsController(QObject):
             else "symlink_fallback"
         )
         folder_mode = (
-            folder_dedup_mode if folder_dedup_mode in FOLDER_DEDUP_MODES else "no_recursion"
+            folder_dedup_mode
+            if folder_dedup_mode in FOLDER_DEDUP_MODES
+            else "no_recursion"
         )
         if folder_shortcut_mode != "follow":
             folder_mode = "no_recursion"
@@ -517,7 +537,9 @@ class DownloadsController(QObject):
         return {
             "drive_folder_shortcut_mode": folder_shortcut_mode,
             "drive_file_shortcut_mode": file_shortcut_mode,
-            "url_shortcut_formats": normalize_url_shortcut_formats(url_shortcut_formats),
+            "url_shortcut_formats": normalize_url_shortcut_formats(
+                url_shortcut_formats
+            ),
             "file_dedup_mode": file_mode,
             "file_dedup_shortcut_kind": file_kind,
             "folder_dedup_mode": folder_mode,
@@ -590,7 +612,11 @@ class DownloadsController(QObject):
                 if isinstance(selected_paths, str):
                     selection = [selected_paths]
                 else:
-                    selection = [str(path) for path in (selected_paths or []) if str(path).strip()]
+                    selection = [
+                        str(path)
+                        for path in (selected_paths or [])
+                        if str(path).strip()
+                    ]
                 if not selection:
                     raise ValueError("Select at least one file to download.")
             options = self._normalized_dedup_options(
@@ -663,7 +689,11 @@ class DownloadsController(QObject):
                 if isinstance(selected_paths, str):
                     selection = [selected_paths]
                 else:
-                    selection = [str(path) for path in (selected_paths or []) if str(path).strip()]
+                    selection = [
+                        str(path)
+                        for path in (selected_paths or [])
+                        if str(path).strip()
+                    ]
                 if not selection:
                     raise ValueError("Select at least one file to download.")
             options = self._normalized_dedup_options(
@@ -858,7 +888,9 @@ class DownloadsController(QObject):
         return list(items) if isinstance(items, list) else []
 
     @Slot(str, str, bool, result=bool)
-    def setJobItemIncluded(self, job_id: str, relative_path: str, included: bool) -> bool:
+    def setJobItemIncluded(
+        self, job_id: str, relative_path: str, included: bool
+    ) -> bool:
         return self._manager.set_item_included(job_id, relative_path, included)
 
     @Slot(str, str, result=bool)
@@ -912,7 +944,9 @@ class DownloadsController(QObject):
 
     @Slot("QVariantList", result=int)
     def cancelSelected(self, job_ids: Any) -> int:
-        return sum(1 for job_id in _job_id_list(job_ids) if self._manager.cancel(job_id))
+        return sum(
+            1 for job_id in _job_id_list(job_ids) if self._manager.cancel(job_id)
+        )
 
     @Slot("QVariantList", result=int)
     def clearFinishedSelected(self, job_ids: Any) -> int:
@@ -920,7 +954,11 @@ class DownloadsController(QObject):
         removed = 0
         for job_id in _job_id_list(job_ids):
             snapshot = self._manager.get_snapshot(job_id)
-            if snapshot and snapshot.get("isFinished") and self._manager.remove_job(job_id):
+            if (
+                snapshot
+                and snapshot.get("isFinished")
+                and self._manager.remove_job(job_id)
+            ):
                 removed += 1
         return removed
 
@@ -933,14 +971,18 @@ class DownloadsController(QObject):
         snapshot = self._model.snapshot(job_id)
         if snapshot is None:
             return False
-        target = Path(str(snapshot.get("destinationPath") or snapshot.get("destination") or ""))
+        target = Path(
+            str(snapshot.get("destinationPath") or snapshot.get("destination") or "")
+        )
         if snapshot.get("kind") == "file":
             target = target.parent
         try:
             if not target.exists():
                 fallback = Path(str(snapshot.get("destination") or ""))
                 if fallback.exists():
-                    target = fallback if snapshot.get("kind") != "file" else fallback.parent
+                    target = (
+                        fallback if snapshot.get("kind") != "file" else fallback.parent
+                    )
             if not target.exists():
                 return False
             return bool(QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))))
@@ -955,7 +997,7 @@ class DownloadsController(QObject):
     def applyConcurrency(self, value: int, persist: bool = False) -> None:
         try:
             clamped = max(MIN_CONCURRENCY, min(MAX_CONCURRENCY, int(value)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         old = self._manager.concurrency
         self._manager.set_concurrency(clamped)
@@ -1003,7 +1045,9 @@ class SettingsController(QObject):
     gdocsScreenshotCompressionChanged = Signal()
     splitDownloadsPageChanged = Signal()
 
-    def __init__(self, settings: SettingsStore, paths: Any, parent: QObject | None = None):
+    def __init__(
+        self, settings: SettingsStore, paths: Any, parent: QObject | None = None
+    ):
         super().__init__(parent)
         self._settings = settings
         self._paths = paths
@@ -1034,7 +1078,7 @@ class SettingsController(QObject):
         try:
             # Validate / normalize without requiring the folder to exist yet.
             normalized = str(Path(text).expanduser().resolve(strict=False))
-        except (OSError, RuntimeError, ValueError):
+        except OSError, RuntimeError, ValueError:
             return False
         stored = str(self._settings.set("download_dir", normalized))
         self.downloadDirChanged.emit()
@@ -1048,7 +1092,7 @@ class SettingsController(QObject):
     def setConcurrency(self, value: int) -> None:
         try:
             clamped = max(MIN_CONCURRENCY, min(MAX_CONCURRENCY, int(value)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         old = self.concurrency
         self._settings.set("concurrency", clamped)
@@ -1167,7 +1211,9 @@ class SettingsController(QObject):
 
     @Property("QVariantList", notify=urlShortcutFormatsChanged)
     def urlShortcutFormats(self) -> list[str]:
-        formats = self._settings.get("url_shortcut_formats", default_url_shortcut_formats())
+        formats = self._settings.get(
+            "url_shortcut_formats", default_url_shortcut_formats()
+        )
         return normalize_url_shortcut_formats(formats)
 
     @Slot(str, result=bool)
@@ -1326,7 +1372,7 @@ class SettingsController(QObject):
     def setGdocsScreenshotDpi(self, dpi: int) -> None:
         try:
             clamped = max(MIN_SCREENSHOT_DPI, min(MAX_SCREENSHOT_DPI, int(dpi)))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return
         old = self.gdocsScreenshotDpi
         self._settings.set("gdocs_screenshot_dpi", clamped)
@@ -1334,17 +1380,20 @@ class SettingsController(QObject):
             self.gdocsScreenshotDpiChanged.emit()
 
     @Property(int, notify=gdocsScreenshotCompressionChanged)
-    def gdocsScreenshotCompression(self) -> int:
-        return int(self._settings.get("gdocs_screenshot_compression", 75))
+    def gdocsScreenshotCompressionQuality(self) -> int:
+        return int(self._settings.get("gdocs_screenshot_compression_quality", 75))
 
     @Slot(int)
     def setGdocsScreenshotCompression(self, quality: int) -> None:
         try:
-            clamped = max(MIN_SCREENSHOT_COMPRESSION, min(MAX_SCREENSHOT_COMPRESSION, int(quality)))
-        except (TypeError, ValueError):
+            clamped = max(
+                MIN_SCREENSHOT_COMPRESSION,
+                min(MAX_SCREENSHOT_COMPRESSION, int(quality)),
+            )
+        except TypeError, ValueError:
             return
-        old = self.gdocsScreenshotCompression
-        self._settings.set("gdocs_screenshot_compression", clamped)
+        old = self.gdocsScreenshotCompressionQuality
+        self._settings.set("gdocs_screenshot_compression_quality", clamped)
         if clamped != old:
             self.gdocsScreenshotCompressionChanged.emit()
 
@@ -1441,7 +1490,7 @@ class SettingsController(QObject):
         old_gslides_fmt = self.gslidesExportFormat
         old_sc_fb = self.gdocsScreenshotFallback
         old_sc_dpi = self.gdocsScreenshotDpi
-        old_sc_comp = self.gdocsScreenshotCompression
+        old_sc_comp = self.gdocsScreenshotCompressionQuality
         old_split = self.splitDownloadsPage
 
         updates = {
@@ -1460,7 +1509,9 @@ class SettingsController(QObject):
             "gslides_export_format": defaults["gslides_export_format"],
             "gdocs_screenshot_fallback": defaults["gdocs_screenshot_fallback"],
             "gdocs_screenshot_dpi": defaults["gdocs_screenshot_dpi"],
-            "gdocs_screenshot_compression": defaults["gdocs_screenshot_compression"],
+            "gdocs_screenshot_compression_quality": defaults[
+                "gdocs_screenshot_compression_quality"
+            ],
             "split_downloads_page": defaults["split_downloads_page"],
             "theme_id": defaults["theme_id"],
             "theme_mode": defaults["theme_mode"],
@@ -1498,7 +1549,7 @@ class SettingsController(QObject):
             self.gdocsScreenshotFallbackChanged.emit()
         if self.gdocsScreenshotDpi != old_sc_dpi:
             self.gdocsScreenshotDpiChanged.emit()
-        if self.gdocsScreenshotCompression != old_sc_comp:
+        if self.gdocsScreenshotCompressionQuality != old_sc_comp:
             self.gdocsScreenshotCompressionChanged.emit()
         if self.splitDownloadsPage != old_split:
             self.splitDownloadsPageChanged.emit()
@@ -1601,7 +1652,9 @@ class LoginController(QObject):
             try:
                 self._cookie_store = self._profile.cookieStore()
                 self._cookie_store.cookieAdded.connect(self._on_cookie_added)
-            except Exception as exc:  # pragma: no cover - depends on QtWebEngine install
+            except (
+                Exception
+            ) as exc:  # pragma: no cover - depends on QtWebEngine install
                 log.error("Could not attach WebEngine cookie store: %s", exc)
                 self._cookie_store = None
         self.profileChanged.emit()

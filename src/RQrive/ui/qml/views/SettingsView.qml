@@ -628,7 +628,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             spacing: 3
-                            FieldLabel { text: "Enable Screenshot Fallback" }
+                            FieldLabel { text: "Enable Browser Capability Screenshot Fallback" }
                             FieldHint {
                                 Layout.fillWidth: true
                                 text: "Fallback for read-only Google Docs that block API export. Uses the bundled scrollgdoc.js renderer in QtWebEngine to capture pages into a PDF."
@@ -664,7 +664,7 @@ Item {
                                 FieldHint {
                                     text: {
                                         var dpi = Settings.gdocsScreenshotDpi
-                                        var comp = Settings.gdocsScreenshotCompression
+                                        var comp = Settings.gdocsScreenshotCompressionQuality
                                         var mult = (dpi / 150.0) * (dpi / 150.0)
                                         var pixels = (8.5 * dpi) * (11.0 * dpi)
                                         var q = Math.max(0.01, Math.min(1.0, comp / 100.0))
@@ -722,13 +722,13 @@ Item {
                                     size: "sm"
                                     iconName: "minus"
                                     implicitWidth: 30
-                                    enabled: Settings.gdocsScreenshotCompression > 1
-                                    onClicked: Settings.setGdocsScreenshotCompression(Settings.gdocsScreenshotCompression - 5)
+                                    enabled: Settings.gdocsScreenshotCompressionQuality > 1
+                                    onClicked: Settings.setGdocsScreenshotCompression(Settings.gdocsScreenshotCompressionQuality - 5)
                                 }
                                 Text {
                                     Layout.preferredWidth: 44
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: Settings.gdocsScreenshotCompression + "%"
+                                    text: Settings.gdocsScreenshotCompressionQuality + "%"
                                     color: Theme.colors.foreground
                                     font.family: Theme.monoFontFamily
                                     font.pixelSize: Theme.typography.sm
@@ -739,8 +739,8 @@ Item {
                                     size: "sm"
                                     iconName: "plus"
                                     implicitWidth: 30
-                                    enabled: Settings.gdocsScreenshotCompression < 100
-                                    onClicked: Settings.setGdocsScreenshotCompression(Settings.gdocsScreenshotCompression + 5)
+                                    enabled: Settings.gdocsScreenshotCompressionQuality < 100
+                                    onClicked: Settings.setGdocsScreenshotCompression(Settings.gdocsScreenshotCompressionQuality + 5)
                                 }
                             }
                         }
