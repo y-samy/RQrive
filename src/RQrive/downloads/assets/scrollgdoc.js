@@ -1,10 +1,12 @@
-// Use Qt Web Engine to set high DPI + headless mode
+// Use Qt Web Engine to capture Google Docs canvas tiles.
 // use preview?rm=minimal&tab=t.0
-// Parameters injected by RQrive: window.__RQRIVE_DPI, window.__RQRIVE_QUALITY
+// Parameters injected by RQrive: source quality and compression quality.
 (async () => {
-    const targetDpi = Number(window.__RQRIVE_DPI) || 150;
+    const sourceQuality = Math.max(20, Math.min(200, Number(window.__RQRIVE_SOURCE_QUALITY) || 100));
     const compressionQuality = Math.max(0.01, Math.min(1.0, (Number(window.__RQRIVE_QUALITY) || 85) / 100.0));
-    const dpiScale = Math.max(1.0, targetDpi / 96.0);
+    // Google Docs renders its canvas tiles at the page zoom. 500% is the
+    // baseline (100% source quality); the quality control scales 1:1 around it.
+    await new Promise(resolve => setTimeout(resolve, 1200));
 
     function normalizeDigits(str) {
         return String(str || "")
@@ -168,7 +170,11 @@
         let height = maxY - (minY === Infinity ? 0 : minY) || 1056;
 
         let offscreen = document.createElement('canvas');
-        let dpr = Math.max(window.devicePixelRatio || 1, dpiScale);
+        // Keep the offscreen canvas at the requested source density too.
+        // Page zoom makes Docs paint higher-resolution tiles; scaling the
+        // stitched output by the same quality ratio prevents that detail from
+        // being thrown away when the tiles are assembled.
+        let dpr = (window.devicePixelRatio || 1) * (sourceQuality / 100);
         offscreen.width = Math.round(width * dpr);
         offscreen.height = Math.round(height * dpr);
         let ctx = offscreen.getContext('2d');
@@ -201,7 +207,7 @@
         link.href = useJpeg ? offscreen.toDataURL(mime, compressionQuality) : offscreen.toDataURL(mime);
         link.click();
 
-        console.log(`Exported page ${i + 1} of ${pages} (${targetDpi} DPI, quality=${Math.round(compressionQuality * 100)}%)`);
+        console.log(`Exported page ${i + 1} of ${pages} (${sourceQuality}% source quality, compression=${Math.round(compressionQuality * 100)}%)`);
     }
     console.log("Export complete!");
 })();

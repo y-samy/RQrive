@@ -37,12 +37,14 @@ from ..drive.models import (
     SHORTCUT_MIME,
     DriveItem,
     append_export_extension,
+    append_mime_extension,
     drive_open_url,
     export_spec_for_mime,
 )
 from .models import (
     FILE_DEDUP_MODES,
     FOLDER_DEDUP_MODES,
+    ITEM_CANCELED,
     ITEM_SKIPPED,
     ITEM_UNSUPPORTED,
     DownloadItem,
@@ -531,7 +533,11 @@ def resolve_folder(
         for child in children:
             if abort is not None and abort():
                 raise DownloadAborted("aborted during folder traversal")
-            safe_name = sanitize_filename(child.name, "unnamed")
+            child_name = append_mime_extension(
+                child.name,
+                child.shortcut_target_mime_type if child.is_shortcut else child.mime_type,
+            )
+            safe_name = sanitize_filename(child_name, "unnamed")
             relative = f"{directory}/{safe_name}" if directory else safe_name
 
             if child.is_shortcut:
@@ -590,7 +596,9 @@ def resolve_folder(
                     handle_folder(target, directory, safe_name, chain, via_shortcut=True)
                     continue
 
-                file_name = _shortcut_file_name(safe_name, target.name)
+                file_name = _shortcut_file_name(
+                    safe_name, append_mime_extension(target.name, target.mime_type)
+                )
                 _append_file(
                     items,
                     source=target,
@@ -621,27 +629,19 @@ def resolve_folder(
 def apply_selection(
     result: TraversalResult, selected_paths: set[str] | None
 ) -> TraversalResult:
-    """Filter a traversal plan to the user's chosen file/folder paths."""
+    """Keep the complete plan and mark files outside the chosen paths canceled."""
     if selected_paths is None:
         result.items.sort(key=lambda entry: entry.relative_path.lower())
         result.directories.sort(key=lambda entry: entry.lower())
         return result
 
-    kept_items = [
-        item
-        for item in result.items
-        if _path_selected(item.relative_path, selected_paths)
-    ]
-    kept_paths = [item.relative_path for item in kept_items]
-    kept_dirs: list[str] = []
-    for directory in result.directories:
-        key = directory.replace("\\", "/").strip("/").casefold()
-        if key in selected_paths or any(
-            path.replace("\\", "/").casefold().startswith(key + "/") for path in kept_paths
-        ):
-            kept_dirs.append(directory)
+    kept_items = result.items
+    for item in kept_items:
+        if not _path_selected(item.relative_path, selected_paths):
+            item.status = ITEM_CANCELED
+            item.downloaded = 0
     kept_items.sort(key=lambda entry: entry.relative_path.lower())
-    kept_dirs.sort(key=lambda entry: entry.lower())
+    kept_dirs = sorted(result.directories, key=lambda entry: entry.lower())
     return TraversalResult(
         root=result.root,
         directories=kept_dirs,
@@ -656,7 +656,9 @@ def build_file_plan(
 ) -> TraversalResult:
     """Plan for a single-file target (honours unsupported/native detection)."""
     opts = (options or TraversalOptions()).normalized()
-    safe_name = sanitize_filename(root.name, "download")
+    safe_name = sanitize_filename(
+        append_mime_extension(root.name, root.mime_type), "download"
+    )
     if root.is_shortcut:
         is_folder = _shortcut_is_folder(root)
         mode = _shortcut_mode(opts, is_folder)
@@ -822,4 +824,16 @@ def build_preview(
         result = resolve_folder(client, root, opts, abort=abort)
         return preview_to_dict(result, "folder")
     result = build_file_plan(root, opts)
-    return preview_to_dict(result, "file")
+    preview = preview_to_dict(result, "file")
+    details_loader = getattr(client, "get_inspect_details", None)
+    if callable(details_loader):
+        details = details_loader(root.id, abort=abort)
+        preview["root"]["details"] = {
+            key: details.get(key)
+            for key in (
+                "createdTime", "modifiedTime", "description", "webViewLink",
+                "shared", "starred", "owners", "permissions",
+            )
+            if key in details
+        }
+    return preview

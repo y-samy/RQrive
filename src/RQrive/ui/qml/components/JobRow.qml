@@ -14,16 +14,47 @@ Rectangle {
     property bool treeSelectionHasPausedOrCanceled: false
     property var collapsedFolders: ({})
     property int treeMaxRowWidth: 0
+    property string treeSearchText: ""
     signal exploreRequested(string jobId)
     signal selectionToggled(string jobId)
 
     readonly property bool isFolderJob: String(job.kind || "") === "folder" || (job.itemCount || 0) > 1
-    readonly property bool canExploreTree: (job.resolved === true || (job.itemCount || 0) > 0) && (job.itemCount || 0) > 0
+    readonly property bool canExploreTree: String(job.kind || "") === "folder"
+                                           && (job.resolved === true || (job.itemCount || 0) > 0)
     readonly property bool canResumeNow: root.treeSelectedCount > 0
                                           && root.treeSelectedCount <= Math.max(1, Downloads.concurrency)
                                           && root.treeSelectionHasPausedOrCanceled
 
     readonly property bool rootCanceled: String(job.status || "") === "canceled"
+    readonly property int treeSelectionState: {
+        var eligible = 0
+        for (var i = 0; i < root.treeItems.length; i++) {
+            if (root.isItemToggleable(root.treeItems[i])) eligible++
+        }
+        if (eligible > 0 && root.treeSelectedCount === eligible) return 2
+        return root.treeSelectedCount > 0 ? 1 : 0
+    }
+    readonly property var treeVisibleRows: {
+        if (!root.treeSearchText) return root.treeRows
+        var matcher
+        try { matcher = new RegExp(root.treeSearchText, "i") }
+        catch (err) { return [] }
+        var rows = []
+        for (var i = 0; i < root.treeRows.length; i++) {
+            var row = root.treeRows[i]
+            if (matcher.test(String(row.name || "") + " " + String(row.path || ""))) rows.push(row)
+        }
+        return rows
+    }
+    readonly property int treeVisibleSelectionState: {
+        var paths = root.visibleTreeSelectablePaths()
+        var selectedVisible = 0
+        for (var i = 0; i < paths.length; i++) {
+            if (root.treeSelected[paths[i]] === true) selectedVisible++
+        }
+        return paths.length > 0 && selectedVisible === paths.length
+               ? 2 : (selectedVisible > 0 ? 1 : 0)
+    }
 
     function isItemToggleable(item) {
         if (!item) return false
@@ -84,6 +115,7 @@ Rectangle {
                     name: fname,
                     depth: depth,
                     status: String(it.status || "pending"),
+                    mimeType: String(it.mimeType || ""),
                     sizeText: String(it.sizeText || "-"),
                     progressText: String(it.progressText || ((it.downloadedText || "0 B") + " / " + (it.sizeText || "-"))),
                     toggleable: root.isItemToggleable(it),
@@ -183,6 +215,52 @@ Rectangle {
         root.treeSelected = ({})
         root.treeSelectedCount = 0
         root.treeSelectionHasPausedOrCanceled = false
+    }
+
+    function toggleTreeSelectionAll() {
+        if (root.treeSelectionState === 2) root.clearTreeSelection()
+        else root.selectAllTreeItems()
+    }
+
+    function selectVisibleTreeItems(select) {
+        var next = Object.assign({}, root.treeSelected)
+        var paths = root.visibleTreeSelectablePaths()
+        for (var i = 0; i < paths.length; i++) {
+            if (select) next[paths[i]] = true
+            else delete next[paths[i]]
+        }
+        root.treeSelected = next
+        root.recomputeTreeSelectionState()
+    }
+
+    function visibleTreeSelectablePaths() {
+        var paths = {}
+        for (var i = 0; i < root.treeVisibleRows.length; i++) {
+            var row = root.treeVisibleRows[i]
+            var prefix = String(row.path || "") + "/"
+            for (var j = 0; j < root.treeItems.length; j++) {
+                var item = root.treeItems[j]
+                var path = String(item.path || item.relativePath || "")
+                if (!root.isItemToggleable(item)) continue
+                if (row.isFolder ? path.indexOf(prefix) !== 0 : path !== String(row.path)) continue
+                paths[path] = true
+            }
+        }
+        return Object.keys(paths)
+    }
+
+    function folderTreeSelectionState(folderPath) {
+        var prefix = String(folderPath) + "/"
+        var total = 0
+        var selected = 0
+        for (var i = 0; i < root.treeItems.length; i++) {
+            var item = root.treeItems[i]
+            var path = String(item.path || item.relativePath || "")
+            if (path.indexOf(prefix) !== 0 || !root.isItemToggleable(item)) continue
+            total++
+            if (root.treeSelected[path] === true) selected++
+        }
+        return total > 0 && selected === total ? 2 : (selected > 0 ? 1 : 0)
     }
 
     function applyTreeSelectionResumeNow() {
@@ -452,9 +530,10 @@ Rectangle {
                 radius: Theme.radii.md
                 color: Theme.colors.muted
 
-                AppIcon {
+                MimeIcon {
                     anchors.centerIn: parent
-                    name: root.job.kind === "folder" ? "folder" : "file"
+                    isFolder: String(root.job.kind || "") === "folder"
+                    mimeType: String(root.job.mimeType || "")
                     size: 18
                     color: Theme.colors.mutedForeground
                 }
@@ -780,18 +859,19 @@ Rectangle {
                         tone: root.treeSelectedCount > 0 ? "primary" : "neutral"
                     }
                     AppButton {
-                        variant: "outline"
+                        variant: root.treeSelectionState === 2 ? "outline" : "primary"
                         size: "sm"
-                        text: "Select all"
+                        iconName: root.treeSelectionState === 2 ? "list-x"
+                                  : (root.treeSelectionState === 1 ? "minus" : "list")
+                        text: root.treeSelectionState === 2 ? "Deselect all" : "Select all"
                         enabled: root.treeItems.length > 0
-                        onClicked: root.selectAllTreeItems()
-                    }
-                    AppButton {
-                        variant: "ghost"
-                        size: "sm"
-                        text: "Clear"
-                        enabled: root.treeSelectedCount > 0
-                        onClicked: root.clearTreeSelection()
+                        onClicked: root.toggleTreeSelectionAll()
+                        ToolTip.visible: hovered
+                        ToolTip.text: root.treeSelectionState === 1
+                                      ? "Some files selected; click to select all"
+                                      : (root.treeSelectionState === 2
+                                         ? "All eligible files selected; click to clear"
+                                         : "Select all eligible files")
                     }
                     AppButton {
                         variant: "outline"
@@ -845,18 +925,40 @@ Rectangle {
                     }
                 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    AppTextField {
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        leadingIcon: "search"
+                        placeholderText: "Search files (regex)"
+                        text: root.treeSearchText
+                        onTextEdited: root.treeSearchText = text
+                    }
+                    AppButton {
+                        variant: root.treeVisibleSelectionState === 2 ? "outline" : "primary"
+                        size: "sm"
+                        iconName: root.treeVisibleSelectionState === 2 ? "list-x"
+                                  : (root.treeVisibleSelectionState === 1 ? "minus" : "list")
+                        text: root.treeVisibleSelectionState === 2 ? "Deselect visible" : "Select visible"
+                        enabled: root.treeVisibleRows.length > 0
+                        onClicked: root.selectVisibleTreeItems(root.treeVisibleSelectionState !== 2)
+                    }
+                }
+
                 // Virtualized vertically & horizontally scrollable tree list.
                 // Only visible rows are instantiated, so large folders stay fast.
                 ListView {
                     id: treeListView
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(280, Math.max(40, root.treeRows.length * 30))
+                    Layout.preferredHeight: Math.min(280, Math.max(40, root.treeVisibleRows.length * 30))
                     clip: true
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
                     flickableDirection: Flickable.HorizontalAndVerticalFlick
                     contentWidth: Math.max(width, root.treeMaxRowWidth)
-                    model: root.treeRows
+                    model: root.treeVisibleRows
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -875,20 +977,20 @@ Rectangle {
                             anchors.rightMargin: 8
                             spacing: 6
 
-                            AppIcon {
+                            Rectangle {
                                 visible: modelData.isFolder
-                                name: root.collapsedFolders[modelData.path] === true
-                                      ? "chevron-right"
-                                      : "chevron-down"
-                                size: 13
-                                color: Theme.colors.mutedForeground
-                                MouseArea {
-                                    z: 2
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.toggleFolderCollapse(modelData.path)
+                                width: 24
+                                height: 24
+                                radius: Theme.radii.sm
+                                color: collapseHover.containsMouse ? Theme.colors.accent : "transparent"
+                                AppIcon {
+                                    anchors.centerIn: parent
+                                    name: root.collapsedFolders[modelData.path] === true
+                                          ? "chevron-right" : "chevron-down"
+                                    size: 15
+                                    color: Theme.colors.mutedForeground
                                 }
+                                HoverHandler { id: collapseHover }
                             }
 
                             Rectangle {
@@ -896,25 +998,32 @@ Rectangle {
                                 height: 15
                                 radius: 3
                                 visible: modelData.isFolder || modelData.toggleable
-                                color: (!modelData.isFolder && root.treeSelected[modelData.path] === true)
-                                       ? Theme.colors.primary
-                                       : "transparent"
+                                color: (modelData.isFolder
+                                        ? root.folderTreeSelectionState(modelData.path) > 0
+                                        : root.treeSelected[modelData.path] === true)
+                                       ? Theme.colors.primary : "transparent"
                                 border.width: 1
-                                border.color: (!modelData.isFolder && root.treeSelected[modelData.path] === true)
-                                              ? Theme.colors.primary
-                                              : Theme.colors.input
+                                border.color: (modelData.isFolder
+                                               ? root.folderTreeSelectionState(modelData.path) > 0
+                                               : root.treeSelected[modelData.path] === true)
+                                              ? Theme.colors.primary : Theme.colors.input
 
                                 AppIcon {
                                     anchors.centerIn: parent
-                                    visible: !modelData.isFolder && root.treeSelected[modelData.path] === true
-                                    name: "check"
+                                    visible: modelData.isFolder
+                                             ? root.folderTreeSelectionState(modelData.path) > 0
+                                             : root.treeSelected[modelData.path] === true
+                                    name: modelData.isFolder
+                                          && root.folderTreeSelectionState(modelData.path) === 1
+                                          ? "minus" : "check"
                                     size: 10
                                     color: Theme.colors.primaryForeground
                                 }
                             }
 
-                            AppIcon {
-                                name: modelData.isFolder ? "folder" : "file"
+                            MimeIcon {
+                                isFolder: modelData.isFolder
+                                mimeType: String(modelData.mimeType || "")
                                 size: 14
                                 color: modelData.isFolder
                                        ? Theme.colors.primary
@@ -955,16 +1064,19 @@ Rectangle {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: {
+                            ToolTip.visible: containsMouse && !modelData.isFolder
+                                             && String(modelData.localPath || "") !== ""
+                            ToolTip.text: String(modelData.localPath || "")
+                            onClicked: function(mouse) {
                                 if (modelData.isFolder) {
+                                    var arrowLeft = 6 + Number(modelData.depth || 0) * 18
+                                    if (mouse.x >= arrowLeft && mouse.x <= arrowLeft + 24) {
+                                        root.toggleFolderCollapse(modelData.path)
+                                        return
+                                    }
                                     root.toggleFolderSelection(modelData.path)
                                 } else if (modelData.toggleable) {
                                     root.toggleTreeItemSelection(modelData.path)
-                                }
-                            }
-                            onDoubleClicked: {
-                                if (modelData.isFolder) {
-                                    root.toggleFolderCollapse(modelData.path)
                                 }
                             }
                         }

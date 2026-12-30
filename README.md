@@ -1,10 +1,11 @@
 # RQrive
 
-**RQrive** is a Windows-ready desktop download manager for Google Drive read-only
-files, rewritten as a **Python 3.14+ / PySide6 QML** application. It supports
-multiple Google accounts, secure OS-backed credential storage, recursive folder
-downloads, a resumable download queue, and a swappable shadcn/ui-inspired theme
-layer.
+**RQrive** is a cross-platform desktop download manager for Google Drive files,
+rewritten as a **Python 3.14+ / PySide6 QML** application. Windows has packaged
+PyInstaller and Nuitka builds; Linux and macOS use the Python/Qt runtime. It
+supports multiple Google accounts, OS-backed credential storage, recursive
+folder downloads, Google Workspace exports, a resumable queue, file inspection,
+and a swappable theme layer.
 
 This project is neither affiliated with nor endorsed by Google or Google Drive.
 
@@ -32,24 +33,28 @@ This project is neither affiliated with nor endorsed by Google or Google Drive.
   so a re-login with a changed e-mail still matches the same account, while
   signing into a different Google account during re-auth keeps them separate and
   reports the mismatch.
-- **Secure credential storage** - Windows Credential Manager first, a
-  DPAPI-encrypted file fallback (`credentials.dpapi`), and an in-memory session
-  fallback. `%APPDATA%\RQrive\accounts.json` stores **only non-secret
-  metadata**; tokens never appear in JSON files or logs. See
-  [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) for why the custom credential
-  adapter is kept instead of QtKeychain and library recommendations for other
-  areas.
+- **Secure credential storage** - Python `keyring` first (Windows Credential
+  Manager, macOS Keychain, or Linux SecretService/KWallet provider), then a
+  Windows DPAPI-encrypted file fallback (`credentials.dpapi`), and an in-memory
+  session fallback. `accounts.json` stores **only non-secret metadata**;
+  tokens never appear in JSON files or logs. See
+  [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) for backend details.
 - **Download queue** - files and recursive folders (preserving directory
   structure, including empty folders), per-job account and destination, and
   collision policies (`rename`, `overwrite`, `skip`). Queue states:
   `Queued`, `Resolving`, `Downloading`, `Paused`, `Completed`, `Failed`,
   `Canceled`. Each row shows progress, speed, ETA, human-readable sizes via
   `hurry-filesize`, and an account badge.
-- **Folder explorer and selection** - explore a Drive folder (or file) before
-  downloading to preview the resolved tree, grayed-out non-traditional Google
-  files, shortcut/cycle warnings, and pick which files to fetch. Resolved items
-  of an active/finished job can also be explored; pending items can be
-  excluded or re-included while downloading.
+- **Inspect and folder selection** - inspect file metadata and Drive
+  permissions using the Drive API, or inspect a folder tree before downloading.
+  Both pre-download and in-queue trees support regex search, visible-item
+  selection, and MIME-specific icons. Non-selected files stay in the queue as
+  canceled items, ready to be re-included from the in-queue inspector.
+- **Google Workspace export** - Google Docs, Sheets, and Slides use the Drive
+  API export endpoint with independently configured output formats. A bundled
+  QtWebEngine screenshot-to-PDF fallback is available for read-only Google Docs
+  when the API export is blocked; it renders document canvases at browser zoom
+  and applies a separate image compression setting.
 - **Shortcuts and deduplication** - Google Drive Shortcuts are handled
   separately for folders and files: *Follow* (traverse folder targets or
   download file targets; recursive shortcut loops are detected and stopped),
@@ -87,36 +92,36 @@ This project is neither affiliated with nor endorsed by Google or Google Drive.
   removes the current `.part` while keeping files already completed in a folder
   job.
 - **Swappable design tokens** - every QML view reads semantic tokens from the
-  active theme pack (`shadcn` default, `nord` included; add your own JSON under
-  `src/RQrive/ui/themes/`). Light, dark, and system modes plus comfortable /
-  compact density.
+  active theme pack (`shadcn`, `nord`, `fluent11`, `libadwaita`, and `breeze` are
+  included). Light, dark, and system modes plus comfortable / compact density.
+  System mode follows Qt's system color-scheme change signal. Theme colors are
+  currently supplied by the selected theme pack; the app does not apply the OS
+  accent color.
+- **Portable settings** - export and import non-secret settings as JSON. Known
+  Windows-only shortcut preferences remain stored in imported settings, while
+  the download engine selects a supported local shortcut format for the
+  current platform.
 - **QML-first UI** - no Qt Widgets on the main screens; Python only provides
   controllers, list models, and persistence.
 
 ## Requirements
 
 - Python **3.14+**
-- Windows 10/11 x64 recommended (the secure credential chain targets Windows;
-  the DPAPI/Credential Manager backends gracefully fall back to an in-memory
-  session store on other platforms)
-- Dependencies: `PySide6 >= 6.9.2`, `gpsoauth`, `hurry-filesize >= 0.9`,
-  `requests`, plus `PyInstaller` and `Nuitka` for Windows builds
+- Windows 10/11, Linux, or macOS with a supported Qt 6 installation
+- Dependencies: `PySide6 >= 6.9.2` (including QtWebEngine), `gpsoauth`,
+  `keyring`, `hurry-filesize >= 0.9`, and `requests`; PyInstaller and Nuitka
+  provide the Windows packaging recipes
 
 ## Quick start
 
-```powershell
-# From the repository root
-uv venv --python 3.14
-uv pip install -e ".[dev]"
-# or with an existing interpreter:
-# .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
-
-.\.venv\Scripts\python.exe -m RQrive
-# once installed as a package:
-rqrive
+```sh
+# From the repository root (Windows, Linux, or macOS)
+uv sync --extra dev
+uv run rqrive
 ```
 
-You can also run the original `uv` workflow if you use `uv sync`.
+The project requires Python 3.14 or newer. `uv` creates/selects the environment
+and installs the app and development extras.
 
 ## Usage
 
@@ -132,8 +137,8 @@ You can also run the original `uv` workflow if you use `uv sync`.
    URL* is selected, File Deduplication, Folder Deduplication (when Drive Folder
    Shortcuts are followed), and the Windows local shortcut kind. The destination
    path bar includes icon buttons to go up one folder and browse for a folder.
-   Use **Explore** to preview the folder and select which files to download
-   before starting.
+   Use **Inspect** to view file metadata/permissions or preview a folder and
+   choose which files to download before starting.
 3. Watch the queue: explore resolved contents, pause/resume (resumable), cancel,
    retry failed jobs, open the destination folder, or clear finished jobs. Tick
    queue rows to pause, cancel, or clear done selected entries together.
@@ -148,11 +153,10 @@ Accounts, `Ctrl+3` Settings. With the split layout: `Ctrl+1` Add Download,
 
 | Location | Contents |
 | --- | --- |
-| `%APPDATA%\RQrive\settings.json` | Non-secret settings (download folder, concurrency, collision policy, Drive Folder/File Shortcut modes, URL shortcut formats, File/Folder Deduplication modes and local shortcut kinds, page layout, theme, density, window geometry) |
-| `%APPDATA%\RQrive\accounts.json` | Non-secret account metadata (whitelisted fields only, including durable Google id) |
-| `%APPDATA%\RQrive\logs\rqrive.log` | Diagnostic log (no token values) |
-| `%APPDATA%\RQrive\credentials.dpapi` | DPAPI-encrypted fallback used only if Credential Manager is unavailable |
-| Windows Credential Manager | Google master tokens, target prefix `RQrive:` |
+| Windows `%APPDATA%\RQrive` / Unix `~/.config/RQrive` | Settings, account metadata, logs, web profiles, and (on Windows only) DPAPI fallback |
+| OS keyring | Google master tokens via Windows Credential Manager, macOS Keychain, or Linux SecretService/KWallet when available |
+| `settings.json` | Non-secret settings; can be exported/imported from Settings |
+| `accounts.json` | Non-secret account metadata only; tokens are excluded |
 
 Set `RQRIVE_HOME` to override the app data folder (useful for tests or portable
 setups). The default download folder is `~/Downloads` unless changed in
@@ -168,7 +172,7 @@ src/RQrive/
   workers.py            # QThreadPool task runner for blocking auth calls
   auth/
     models.py           # AccountRecord + non-secret METADATA_FIELDS whitelist
-    credentials.py      # CredentialBackend, Credential Manager, DPAPI, fallback chain, vault
+  credentials.py      # keyring, Windows DPAPI fallback, memory fallback, vault
     gpsoauth_client.py  # gpsoauth exchange/refresh wrapper
     service.py          # AuthService: accounts, token cache, refresh, reauth state
     controller.py       # AccountsController + AccountListModel (QML)
@@ -188,7 +192,7 @@ src/RQrive/
     theme.py            # ThemeManager design-token provider (QML `Theme`)
     controllers.py      # DownloadListModel, DownloadsController, SettingsController, LoginController
     app_controller.py   # AppController: auth gate, settings sync, focus handling
-    themes/             # shadcn.json (default), nord.json
+    themes/             # shadcn, nord, fluent11, libadwaita, breeze
     qml/
       Main.qml          # ApplicationWindow: Sidebar + StackLayout + Login overlay
       views/            # DownloadsView, AddDownloadPage, AccountsView,
@@ -223,40 +227,34 @@ docs/                   # Architecture, build, edge cases, dependency decisions
   per-account 16-hex Android device id; access tokens for Drive are minted with
   `perform_oauth(..., "oauth2:https://www.googleapis.com/auth/drive", app="com.google.android.apps.docs", client_sig=...)`.
 - **Drive access** uses the internal v2 endpoints the original app relied on for
-  metadata/downloads (with Drive v3 fallback), and Drive v3 for folder listing
-  with pagination. 401 responses invalidate and force-refresh the access token
-  once; rate limits and transient errors are retried with backoff.
+  metadata/downloads (with Drive v3 fallback), and Drive v3 for folder listing,
+  file inspection, and Workspace exports. 401 responses invalidate and
+  force-refresh the access token once; rate limits and transient errors are
+  retried with backoff.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for more detail.
 
+## Backends used
+
+| Function | Backend |
+| --- | --- |
+| Google sign-in and token minting | QtWebEngine embedded sign-in + `gpsoauth` Android OAuth flow |
+| Drive metadata, permissions, folder listing, and binary downloads | `requests` against Drive internal v2 and public v3 endpoints |
+| Docs/Sheets/Slides file conversion | Drive v3 `files.export`; optional QtWebEngine screenshot-to-PDF fallback for blocked read-only Docs exports |
+| Secrets | `keyring` platform provider, Windows DPAPI fallback, then process memory |
+| Desktop UI | PySide6 Qt Quick/QML and QtWebEngine |
+| Windows executables | PyInstaller or Nuitka |
+
 ## Credential storage and security
 
-The credential chain is tried in order:
-
-1. **Windows Credential Manager** - generic credentials written via
-   `advapi32!CredWriteW` / `CredReadW` / `CredDeleteW` under targets prefixed
-   `RQrive:`.
-2. **DPAPI-encrypted file** - `CryptProtectData` / `CryptUnprotectData` for the
-   current Windows user, stored as base64 blobs in `credentials.dpapi`.
-3. **Session memory** - non-persistent fallback if neither OS store is usable;
-   accounts still need re-authentication next launch.
-
-`CredentialVault` keys secrets as `account:<id>`. `accounts.json` serialization
-is restricted to the `METADATA_FIELDS` whitelist (id, durable Google id,
-e-mail, display name, avatar URL, Android device id, token status/expiry, last
-error, timestamps) - master/access tokens and OAuth cookies are never written
-there, and logging never prints them. Legacy `config.json` files are
-intentionally ignored.
-
-**Why custom storage instead of QtKeychain?** QtKeychain is a C++ Qt library
-without an official PySide6 binding; adopting it would add a compiled Qt ABI
-dependency to both packaging recipes and still would not provide the DPAPI file
-fallback, session fallback, or test backends. The custom adapter is isolated
-behind `CredentialBackend`, so a `keyring`-based backend can be added if
-cross-platform keychains are needed. See
-[docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) for that decision and for
-ready-made library recommendations (tenacity, httpx, platformdirs,
-google-api-python-client, pathvalidate, etc.).
+The credential chain tries the **OS keyring** first (`keyring`, backed by
+Windows Credential Manager, macOS Keychain, or a Linux SecretService/KWallet
+provider). Windows uses a DPAPI-encrypted file fallback when the keyring cannot
+store a secret. Session memory is the final fallback. `accounts.json` is
+restricted to whitelisted non-secret metadata; master/access tokens and OAuth
+cookies are never stored there or logged. Legacy plaintext `config.json` files
+are intentionally ignored. See [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)
+for backend and dependency details.
 
 ## Theming
 
@@ -268,7 +266,9 @@ Components in `ui/qml/components/` are the shadcn/ui-style primitives (crisp
 borders, subtle elevation, focus rings, high-contrast neutrals). To add a theme
 pack, copy `shadcn.json` to a new file, change `id`/`name`/token values, and
 restart; it appears automatically in Settings -> Appearance. Light/dark/system
-mode and comfortable/compact density can be switched at runtime.
+mode and comfortable/compact density can be switched at runtime. System mode
+listens for Qt system color-scheme changes. OS accent colors are not currently
+applied; the theme pack owns the palette on Windows, Linux, and macOS.
 
 ## Testing
 
@@ -279,7 +279,7 @@ mode and comfortable/compact density can be switched at runtime.
 
 Coverage includes Drive URL parsing, settings validation/persistence,
 metadata no-secret assertions, credential backends (memory, fallback chain,
-DPAPI and Credential Manager on Windows with skip guards), `AuthService` flows
+keyring, DPAPI and Windows Credential Manager with skip guards), `AuthService` flows
 with a fake OAuth client (durable Google identity/merge, re-auth same vs.
 different account, revocation), `DriveClient` retry/auth handling and shortcut
 metadata with a scripted session, traversal/shortcut/cycle/dedup/selection
@@ -318,11 +318,14 @@ packaging pitfalls) is documented in [docs/EDGE_CASES.md](docs/EDGE_CASES.md).
 
 ## Legal / responsible use
 
-This project uses `gpsoauth` and the internal Drive endpoints used by the Google
-Drive Android app to download **read-only** shared files as they were uploaded.
-It cannot convert Google Docs/Sheets/Slides to other formats (those jobs fail
-with a clear message), and it cannot download files your account is not
-authorized to access. Using this project to download files or circumvent a
-deliberate lock where you would not be allowed by law to do so is **STRICTLY
-PROHIBITED**. This project spawned from archiving read-only PDF files for legal
-purposes.
+RQrive uses `gpsoauth` for Google account access and Google Drive APIs for
+metadata, listing, file transfers, and Workspace exports. Use it only for files
+your account is authorized to access and in accordance with applicable law and
+Google's terms. RQrive is not affiliated with or endorsed by Google.
+
+## License
+
+RQrive is licensed under the permissive **BSD 3-Clause** license. It is an
+OSI-approved open-source license and suits this project's permissive reuse
+goals. See [LICENSE](LICENSE). Dependencies retain their own licenses; bundled
+Qt distributions must also follow Qt's applicable licensing terms.

@@ -90,7 +90,7 @@ def build_runtime(
             gdocs_screenshot_fallback=bool(
                 settings.get("gdocs_screenshot_fallback", False)
             ),
-            gdocs_screenshot_dpi=int(settings.get("gdocs_screenshot_dpi", 150)),
+            gdocs_screenshot_dpi=int(settings.get("gdocs_screenshot_dpi", 100)),
             gdocs_screenshot_compression_quality=int(
                 settings.get("gdocs_screenshot_compression_quality", 85)
             ),
@@ -174,10 +174,22 @@ def main(argv: list[str] | None = None) -> int:
 
     QtWebEngineQuick.initialize()
 
+    # Keep Qt's package directory in the Windows DLL search set while QML
+    # loads style plugins from nested qml/ directories. Those plugins depend
+    # on Qt DLLs beside the PySide6 package, one directory above the plugin.
+    qt_dll_directory = None
+    if sys.platform == "win32":
+        import PySide6
+
+        qt_dll_directory = os.add_dll_directory(
+            str(Path(PySide6.__file__).resolve().parent)
+        )
+
     from PySide6.QtCore import QCoreApplication, QTimer, QUrl
     from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuickControls2 import QQuickStyle
+    from .ui.mime_icon_provider import MimeIconLookup, MimeIconProvider
 
     QCoreApplication.setOrganizationName(APP_NAME)
     QCoreApplication.setApplicationName(APP_NAME)
@@ -221,7 +233,9 @@ def main(argv: list[str] | None = None) -> int:
         pass
 
     engine = QQmlApplicationEngine()
+    engine.addImageProvider("mime-icons", MimeIconProvider())
     context = engine.rootContext()
+    context.setContextProperty("MimeIcons", MimeIconLookup(engine))
     context.setContextProperty("App", runtime.app)
     context.setContextProperty("Theme", runtime.theme)
     context.setContextProperty("Accounts", runtime.accounts)
@@ -247,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     # Keep Python references alive for the lifetime of the event loop.
     app._rqrive_runtime = runtime  # type: ignore[attr-defined]
     app._rqrive_engine = engine  # type: ignore[attr-defined]
+    app._rqrive_qt_dll_directory = qt_dll_directory  # type: ignore[attr-defined]
     return int(app.exec())
 
 

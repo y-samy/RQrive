@@ -57,8 +57,8 @@ $NuitkaArgs = @(
     "--windows-console-mode=disable",
     "--company-name=RQrive Contributors",
     "--product-name=RQrive",
-    "--file-version=1.0.0.0",
-    "--product-version=1.0.0.0",
+    "--file-version=1.1.0.0",
+    "--product-version=1.1.0.0",
     "--file-description=RQrive Google Drive download manager",
     "--copyright=MIT License",
     "--assume-yes-for-downloads",
@@ -110,7 +110,7 @@ Write-Host "Build finished under dist-nuitka (executable name: RQrive.exe)" -For
 if ($Zip -and -not $OneFile) {
     $DistFolder = Get-ChildItem -Path $OutputDir -Directory | Where-Object { $_.Name -like "*.dist" } | Select-Object -First 1
     if ($DistFolder) {
-        $ZipPath = Join-Path $OutputDir "RQrive-1.0.0-windows-x64.zip"
+        $ZipPath = Join-Path $OutputDir "RQrive-1.1.0-windows-x64.zip"
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $DistFolder.FullName -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green

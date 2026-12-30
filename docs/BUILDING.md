@@ -4,8 +4,8 @@ Two recipes are provided:
 
 | Tool | Script | Output options |
 | --- | --- | --- |
-| PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone `dist\RQrive.exe` (default); `-OneDir` -> `dist\RQrive\RQrive.exe`; add `-Zip` for `dist\RQrive-0.2.0-windows-x64.zip` |
-| Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist-nuitka\` (default); add `-Zip` for `dist-nuitka\RQrive-0.2.0-windows-x64.zip`; `-OneFile` -> single exe |
+| PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone folder `dist\RQrive\RQrive.exe` (default); `-Zip` adds a versioned Windows x64 archive; `-OneFile` builds a single exe |
+| Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist-nuitka\` (default); add `-Zip` for a versioned Windows x64 archive; `-OneFile` -> single exe |
 
 Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 `pyproject.toml`:
@@ -47,7 +47,7 @@ uv pip install -e ".[dev]"    # includes pyside6, pyinstaller, nuitka, gpsoauth,
   `app.svg` at runtime for the window icon).
 
 ```powershell
-.\packaging\build_pyinstaller.ps1 -OneDir
+.\packaging\build_pyinstaller.ps1 -Zip
 ```
 
 ### PyInstaller + QtWebEngine pitfalls

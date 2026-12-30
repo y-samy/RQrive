@@ -85,19 +85,17 @@
 
 ## Credential storage
 
-See [`DEPENDENCIES.md`](DEPENDENCIES.md) for the decision to keep this custom
-adapter instead of QtKeychain and notes on candidate libraries for other areas.
+See [`DEPENDENCIES.md`](DEPENDENCIES.md) for the credential and service backend
+details.
 
 `auth/credentials.py` defines `CredentialBackend` (`available/get/set/delete`,
 `name`). Implementations:
 
-- `WindowsCredentialManagerBackend` - ctypes wrappers around `CredWriteW`,
-  `CredReadW`, `CredDeleteW`, `CredFree`; generic credentials persisted for the
-  local machine under `RQrive:<key>`; missing credential = Windows error 1168;
-  rejects blobs over 2560 bytes.
+- `KeyringCredentialBackend` - uses Python `keyring` and the platform provider
+  (Windows Credential Manager, macOS Keychain, or Linux SecretService/KWallet).
 - `DpapiFileBackend` - encrypts each secret with `CryptProtectData` (current
-  user, optional entropy) and writes base64 blobs into `credentials.dpapi`
-  atomically. Undecryptable/missing entries read as `None`.
+  user, optional entropy) and writes base64 ciphertext into `credentials.dpapi`
+  atomically on Windows when keyring is unavailable.
 - `MemoryCredentialBackend` - dict in process memory, used as last resort.
 - `FallbackCredentialBackend` - tries available backends in priority order,
   remembers the last working backend, falls through on backend errors, and
@@ -130,6 +128,12 @@ states with per-item state inside folder jobs.
   and skipped (not downloaded, not counted as failed). A directly requested
   native file fails the single-file job with a clear "no original binary"
   message.
+- **Workspace exports**: Google Docs, Sheets, and Slides use Drive v3
+  `files.export` with their selected format. If a read-only Google Doc export
+  is rejected and its fallback is enabled, `QtGDocsCaptureRunner` opens the
+  minimal preview in QtWebEngine, sets the browser zoom before navigation, and
+  injects `scrollgdoc.js` to stitch canvas tiles into a PDF. File inspection
+  calls Drive metadata and permissions APIs only.
 - **Drive Shortcuts**: Google Drive shortcuts
   (`application/vnd.google-apps.shortcut`) expose
   `shortcutDetails(targetId,targetMimeType)` through Drive v3 metadata.
@@ -182,14 +186,14 @@ states with per-item state inside folder jobs.
   onto both Drive shortcut modes (`keep_url` becomes `as_url`),
   `system_shortcut_formats` maps to `url_shortcut_formats`, and legacy file and
   folder `off`/`dedup_level` values map onto `copy` and `no_recursion`.
-- **Exploration**: `DownloadsController.previewDownload(...)` resolves a link
+- **Inspection and exploration**: `DownloadsController.previewDownload(...)` resolves a link
   off the UI thread (`TaskRunner`) via `DownloadsController`/`DownloadManager
   .preview`, returning a flat tree with folder/file/native/shortcut flags,
-  sizes and warnings. The `ExplorerDialog` lets users select files before
-  adding a job (`addDownloadWithOptions(..., selected_paths)`) and lets them
-  inspect resolved items of an existing job and exclude/include pending files
-  (`setJobItemIncluded`). Non-traditional files are grayed out and cannot be
-  selected.
+  sizes and warnings. The pre-download **Inspect** action shows file metadata
+  and permissions for a file, or a searchable tree for a folder. Regex search
+  and select/deselect-visible actions are also available in the in-queue folder
+  inspector. Unselected pre-download files remain in the queue as canceled
+  entries so they can be re-included. Non-traditional files are grayed out.
 - **Collisions**: `rename` (`name (1).ext`), `overwrite`, `skip`; reserved-path
   tracking prevents parallel jobs from choosing the same renamed target.
 - **Pause/resume**: pause requests cooperative abort, frees the worker, and
@@ -213,10 +217,11 @@ Theme packs are JSON documents with schema: `id`, `name`, `fontFamily`,
 `typography`, `borders`, `densities.comfortable`, `densities.compact`, and
 optional `tokens`. `ThemeManager` validates packs (falling back to a built-in
 default if files are missing/corrupt), emits property notifications, reacts to
-Windows light/dark changes when mode is `system`, and persists the selected
+Qt system color-scheme changes when mode is `system`, and persists the selected
 `theme_id`, `theme_mode`, and `density` through `SettingsStore`. QML should only
 use semantic tokens (never hard-coded hex colours), so adding a pack requires no
-QML changes.
+QML changes. The selected pack supplies accent colors; native OS accent colors
+are not currently used.
 
 ## Frozen builds
 

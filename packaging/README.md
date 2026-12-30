@@ -6,9 +6,9 @@ instructions, QtWebEngine/QML bundling pitfalls, and troubleshooting.
 Quick reference:
 
 ```powershell
-# PyInstaller: single standalone exe (default) or portable folder + zip archive
-.\packaging\build_pyinstaller.ps1
-.\packaging\build_pyinstaller.ps1 -OneDir -Zip
+# PyInstaller: portable folder by default, with optional zip; use -OneFile for a single exe
+.\packaging\build_pyinstaller.ps1 -Zip
+.\packaging\build_pyinstaller.ps1 -OneFile
 
 # Nuitka: portable standalone folder (+ optional zip) or single exe
 .\packaging\build_nuitka.ps1 -Zip

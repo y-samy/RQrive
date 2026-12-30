@@ -208,6 +208,7 @@ class DownloadItem:
             "status": self.status,
             "error": self.error,
             "mimeType": self.mime_type,
+            "localPath": self.local_path,
             "isGoogleNative": self.is_google_native,
             "nativeLabel": self.native_label,
             "isLink": self.is_link,
@@ -259,7 +260,7 @@ class DownloadJob:
     gsheets_export_format: str = "xlsx"
     gslides_export_format: str = "pptx"
     gdocs_screenshot_fallback: bool = False
-    gdocs_screenshot_dpi: int = 300
+    gdocs_screenshot_dpi: int = 100
     gdocs_screenshot_compression_quality: int = 75
     selected_paths: list[str] | None = None
     notes: list[str] = field(default_factory=list)
@@ -425,6 +426,13 @@ class DownloadJob:
             "id": self.id,
             "title": self.title or self.item_id,
             "kind": self.kind or "file",
+            "mimeType": (
+                self.items[0].mime_type
+                if self.kind == "file" and self.items
+                else "application/vnd.google-apps.folder"
+                if self.kind == "folder"
+                else ""
+            ),
             "status": status.value,
             "statusLabel": STATUS_LABELS[status],
             "statusTone": STATUS_TONES[status],
@@ -516,6 +524,7 @@ SNAPSHOT_ROLES = (
     "id",
     "title",
     "kind",
+    "mimeType",
     "status",
     "statusLabel",
     "statusTone",

@@ -21,6 +21,7 @@ AppDialog {
     property var selected: ({})
     property int selectedCount: 0
     property string modeError: ""
+    property string searchText: ""
 
     width: Math.min(760, Overlay.overlay ? Overlay.overlay.width - 48 : 760)
     showCloseButton: true
@@ -47,6 +48,30 @@ AppDialog {
             if (isSelectableFile(root.entries[i])) count++
         }
         return count
+    }
+
+    readonly property int selectionState: selectedCount === 0 ? 0
+                                         : (selectedCount === selectableCount() ? 2 : 1)
+    readonly property int visibleSelectionState: {
+        var paths = visibleSelectablePaths()
+        var selectedVisible = 0
+        for (var i = 0; i < paths.length; i++) {
+            if (root.selected[paths[i]] === true) selectedVisible++
+        }
+        return paths.length > 0 && selectedVisible === paths.length
+               ? 2 : (selectedVisible > 0 ? 1 : 0)
+    }
+    readonly property var visibleEntries: {
+        if (!root.searchText) return root.entries
+        var matcher
+        try { matcher = new RegExp(root.searchText, "i") }
+        catch (err) { return [] }
+        var out = []
+        for (var i = 0; i < root.entries.length; i++) {
+            var entry = root.entries[i]
+            if (matcher.test(String(entry.name || "") + " " + String(entry.path || ""))) out.push(entry)
+        }
+        return out
     }
 
     function recountSelection() {
@@ -213,6 +238,35 @@ AppDialog {
         root.resetSelection()
     }
 
+    function visibleSelectablePaths() {
+        var paths = {}
+        for (var i = 0; i < root.visibleEntries.length; i++) {
+            var entry = root.visibleEntries[i]
+            if (entry.isFolder === true) {
+                var prefix = String(entry.path) + "/"
+                for (var j = 0; j < root.entries.length; j++) {
+                    var child = root.entries[j]
+                    var childPath = String(child.path || "")
+                    if (root.isSelectableFile(child) && childPath.indexOf(prefix) === 0) paths[childPath] = true
+                }
+            } else if (root.isSelectableFile(entry)) {
+                paths[String(entry.path)] = true
+            }
+        }
+        return Object.keys(paths)
+    }
+
+    function selectVisible(select) {
+        var next = Object.assign({}, root.selected)
+        var paths = root.visibleSelectablePaths()
+        for (var i = 0; i < paths.length; i++) {
+            if (select) next[paths[i]] = true
+            else delete next[paths[i]]
+        }
+        root.selected = next
+        root.recountSelection()
+    }
+
     function confirmSelection() {
         var paths = []
         for (var key in root.selected) {
@@ -231,8 +285,11 @@ AppDialog {
             Layout.fillWidth: true
             spacing: 8
 
-            AppIcon {
-                name: "folder-open"
+            MimeIcon {
+                isFolder: root.preview && root.preview.root
+                          ? root.preview.root.isFolder === true : true
+                mimeType: root.preview && root.preview.root
+                          ? String(root.preview.root.mimeType || "") : ""
                 size: 16
                 color: Theme.colors.mutedForeground
             }
@@ -262,6 +319,29 @@ AppDialog {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            AppTextField {
+                Layout.fillWidth: true
+                implicitHeight: 32
+                leadingIcon: "search"
+                placeholderText: "Search (regex)"
+                text: root.searchText
+                onTextEdited: root.searchText = text
+            }
+            AppButton {
+                visible: root.selectionMode
+                variant: root.visibleSelectionState === 2 ? "outline" : "primary"
+                size: "sm"
+                iconName: root.visibleSelectionState === 2 ? "list-x"
+                          : (root.visibleSelectionState === 1 ? "minus" : "list")
+                text: root.visibleSelectionState === 2 ? "Deselect visible" : "Select visible"
+                enabled: root.visibleEntries.length > 0
+                onClicked: root.selectVisible(root.visibleSelectionState !== 2)
+            }
+        }
+
         Rectangle {
             Layout.fillWidth: true
             visible: root.entries.length > 0
@@ -279,7 +359,7 @@ AppDialog {
                 height: implicitHeight
                 clip: true
                 spacing: 2
-                model: root.entries
+                model: root.visibleEntries
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
@@ -339,9 +419,9 @@ AppDialog {
                             }
                         }
 
-                        AppIcon {
-                            name: entryRow.isFolder ? "folder"
-                                  : (entryRow.isLink ? "link" : "file")
+                        MimeIcon {
+                            isFolder: entryRow.isFolder
+                            mimeType: String(entryRow.entry.mimeType || "")
                             size: 16
                             color: entryRow.isNative
                                    ? Theme.colors.mutedForeground
@@ -429,7 +509,7 @@ AppDialog {
 
         Rectangle {
             Layout.fillWidth: true
-            visible: root.entries.length === 0
+            visible: root.visibleEntries.length === 0
             implicitHeight: emptyExplorer.implicitHeight + 32
             radius: Theme.radii.md
             color: Theme.colors.muted
@@ -442,7 +522,9 @@ AppDialog {
                 Text {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.modeError !== "" ? root.modeError : "Nothing to show yet."
+                    text: root.searchText !== "" && root.entries.length > 0
+                          ? "No files match this regex."
+                          : (root.modeError !== "" ? root.modeError : "Nothing to show yet.")
                     color: Theme.colors.mutedForeground
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.typography.sm
@@ -501,7 +583,9 @@ AppDialog {
                 visible: root.selectionMode
                 variant: "outline"
                 size: "sm"
-                text: root.allSelected ? "Clear selection" : "Select all"
+                iconName: root.selectionState === 2 ? "list-x"
+                          : (root.selectionState === 1 ? "minus" : "list")
+                text: root.selectionState === 2 ? "Clear selection" : "Select all"
                 onClicked: root.toggleAll()
             }
             Item { Layout.fillWidth: true }

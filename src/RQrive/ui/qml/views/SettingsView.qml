@@ -16,6 +16,7 @@ Item {
                                                 && Settings.folderDedupMode === "shortcut"
     readonly property bool showFileShortcutKind: Settings.isWindows && root.fileShortcutActive
     readonly property bool showFolderShortcutKind: Settings.isWindows && root.folderShortcutActive
+    property string settingsTransferMessage: ""
 
     function effectiveShortcutKind(kind) {
         if (Settings.isWindows && !Settings.symlinkAvailable && kind === "symlink_fallback")
@@ -113,6 +114,20 @@ Item {
                     }
                 }
                 AppButton {
+                    variant: "outline"
+                    size: "sm"
+                    iconName: "download"
+                    text: "Export settings"
+                    onClicked: exportSettingsDialog.open()
+                }
+                AppButton {
+                    variant: "outline"
+                    size: "sm"
+                    iconName: "arrow-up"
+                    text: "Import settings"
+                    onClicked: importSettingsDialog.open()
+                }
+                AppButton {
                     objectName: "resetAllSettingsButton"
                     variant: "outline"
                     size: "sm"
@@ -127,6 +142,16 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: "Reset all settings to application defaults"
                 }
+            }
+
+            Text {
+                visible: root.settingsTransferMessage !== ""
+                Layout.fillWidth: true
+                text: root.settingsTransferMessage
+                color: Theme.colors.mutedForeground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.typography.xs
+                wrapMode: Text.WordWrap
             }
 
             // ------------------------------------------------------ Downloads
@@ -660,19 +685,20 @@ Item {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
-                                FieldLabel { text: "Capture DPI" }
+                                FieldLabel { text: "Source quality" }
                                 FieldHint {
                                     text: {
-                                        var dpi = Settings.gdocsScreenshotDpi
+                                        var quality = Settings.gdocsScreenshotDpi
                                         var comp = Settings.gdocsScreenshotCompressionQuality
-                                        var mult = (dpi / 150.0) * (dpi / 150.0)
+                                        var mult = (quality / 100.0) * (quality / 100.0)
+                                        var dpi = 150 * quality / 100
                                         var pixels = (8.5 * dpi) * (11.0 * dpi)
                                         var q = Math.max(0.01, Math.min(1.0, comp / 100.0))
                                         var bpp = comp >= 99 ? 0.35 : (0.03 + 0.14 * q * q)
                                         var mb = (pixels * bpp) / (1024 * 1024)
                                         var multText = mult < 10 ? mult.toFixed(1) : String(Math.round(mult))
                                         var sizeText = mb < 1 ? (Math.round(mb * 1024) + " KB") : (mb.toFixed(1) + " MB")
-                                        return "Higher DPI sharpens text (72-600). ~" + multText + "x area vs 150 DPI (~" + sizeText + "/page est.)"
+                                        return quality + "% source quality (" + (quality * 5) + "% browser zoom). ~" + multText + "x pixel area (~" + sizeText + "/page est.)"
                                     }
                                 }
                             }
@@ -683,13 +709,13 @@ Item {
                                     size: "sm"
                                     iconName: "minus"
                                     implicitWidth: 30
-                                    enabled: Settings.gdocsScreenshotDpi > 72
-                                    onClicked: Settings.setGdocsScreenshotDpi(Settings.gdocsScreenshotDpi - 25)
+                                    enabled: Settings.gdocsScreenshotDpi > 20
+                                    onClicked: Settings.setGdocsScreenshotDpi(Math.max(20, Settings.gdocsScreenshotDpi - 10))
                                 }
                                 Text {
                                     Layout.preferredWidth: 44
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: String(Settings.gdocsScreenshotDpi)
+                                    text: Settings.gdocsScreenshotDpi + "%"
                                     color: Theme.colors.foreground
                                     font.family: Theme.monoFontFamily
                                     font.pixelSize: Theme.typography.sm
@@ -700,8 +726,8 @@ Item {
                                     size: "sm"
                                     iconName: "plus"
                                     implicitWidth: 30
-                                    enabled: Settings.gdocsScreenshotDpi < 600
-                                    onClicked: Settings.setGdocsScreenshotDpi(Settings.gdocsScreenshotDpi + 25)
+                                    enabled: Settings.gdocsScreenshotDpi < 200
+                                    onClicked: Settings.setGdocsScreenshotDpi(Math.min(200, Settings.gdocsScreenshotDpi + 10))
                                 }
                             }
                         }
@@ -712,7 +738,7 @@ Item {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 2
-                                FieldLabel { text: "Image compression" }
+                                FieldLabel { text: "Compression Quality" }
                                 FieldHint { text: "Quality percent (100 = lossless PNG, lower = JPEG)." }
                             }
                             RowLayout {
@@ -1046,8 +1072,32 @@ Item {
         }
     }
 
+    FileDialog {
+        id: exportSettingsDialog
+        title: "Export RQrive settings"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["RQrive settings (*.json)"]
+        defaultSuffix: "json"
+        onAccepted: {
+            var ok = Settings.exportSettings(selectedFile.toString())
+            root.settingsTransferMessage = ok ? "Settings exported." : "Could not export settings."
+        }
+    }
+
+    FileDialog {
+        id: importSettingsDialog
+        title: "Import RQrive settings"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["RQrive settings (*.json)", "JSON files (*.json)"]
+        onAccepted: {
+            var ok = Settings.importSettings(selectedFile.toString())
+            root.settingsTransferMessage = ok ? "Settings imported." : "Could not import settings. Check that the file is valid RQrive JSON."
+        }
+    }
+
     Connections {
         target: Settings
+        function onSettingsImported() { Theme.reloadSettings() }
         function onDownloadDirChanged() {
             folderField.text = Settings.downloadDir
             folderField.invalid = false

@@ -11,6 +11,7 @@ Rectangle {
     property var selected: ({})
     property int selectedCount: 0
     property int maxListHeight: 260
+    property string searchText: ""
 
     signal confirmed(var paths)
     signal closed()
@@ -31,10 +32,16 @@ Rectangle {
     readonly property var visibleEntries: {
         var out = []
         var targetParent = currentFolder || ""
+        var matcher = null
+        if (searchText.length > 0) {
+            try { matcher = new RegExp(searchText, "i") }
+            catch (err) { return out }
+        }
         for (var i = 0; i < entries.length; i++) {
             var entry = entries[i]
             var parent = entry.parentPath ? String(entry.parentPath) : ""
-            if (parent === targetParent)
+            var matches = !matcher || matcher.test(String(entry.name || "") + " " + String(entry.path || ""))
+            if (parent === targetParent && matches)
                 out.push(entry)
         }
         out.sort(function(a, b) {
@@ -57,6 +64,16 @@ Rectangle {
     }
 
     readonly property bool allSelected: selectableTotal > 0 && selectedCount === selectableTotal
+    readonly property int visibleSelectionState: {
+        var total = 0
+        var selectedVisible = 0
+        var paths = visibleSelectablePaths()
+        for (var i = 0; i < paths.length; i++) {
+            total++
+            if (root.selected[paths[i]] === true) selectedVisible++
+        }
+        return total > 0 && selectedVisible === total ? 2 : (selectedVisible > 0 ? 1 : 0)
+    }
 
     implicitHeight: contentColumn.implicitHeight + 20
     radius: Theme.radii.md
@@ -204,6 +221,35 @@ Rectangle {
         root.selectedCount = count
     }
 
+    function visibleSelectablePaths() {
+        var paths = {}
+        for (var i = 0; i < root.visibleEntries.length; i++) {
+            var entry = root.visibleEntries[i]
+            if (entry.isFolder === true) {
+                var prefix = String(entry.path) + "/"
+                for (var j = 0; j < root.entries.length; j++) {
+                    var child = root.entries[j]
+                    var childPath = String(child.path || "")
+                    if (isSelectableFile(child) && childPath.indexOf(prefix) === 0) paths[childPath] = true
+                }
+            } else if (isSelectableFile(entry)) {
+                paths[String(entry.path)] = true
+            }
+        }
+        return Object.keys(paths)
+    }
+
+    function selectVisible(select) {
+        var next = Object.assign({}, root.selected)
+        var paths = root.visibleSelectablePaths()
+        for (var i = 0; i < paths.length; i++) {
+            if (select) next[paths[i]] = true
+            else delete next[paths[i]]
+        }
+        root.selected = next
+        root.recountSelection()
+    }
+
     function emitSelected() {
         root.confirmed(root.selectedPathList())
     }
@@ -321,6 +367,29 @@ Rectangle {
             color: Theme.colors.border
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+            AppTextField {
+                id: searchField
+                Layout.fillWidth: true
+                implicitHeight: 32
+                leadingIcon: "search"
+                placeholderText: "Search (regex)"
+                text: root.searchText
+                onTextEdited: root.searchText = text
+            }
+            AppButton {
+                variant: root.visibleSelectionState === 2 ? "outline" : "primary"
+                size: "sm"
+                iconName: root.visibleSelectionState === 2 ? "list-x"
+                          : (root.visibleSelectionState === 1 ? "minus" : "list")
+                text: root.visibleSelectionState === 2 ? "Deselect visible" : "Select visible"
+                enabled: root.visibleEntries.length > 0
+                onClicked: root.selectVisible(root.visibleSelectionState !== 2)
+            }
+        }
+
         // Folder / file list for current folder
         ListView {
             id: entryList
@@ -432,8 +501,9 @@ Rectangle {
                         }
                     }
 
-                    AppIcon {
-                        name: rowItem.isFolder ? "folder" : (rowItem.isLink ? "link" : "file")
+                    MimeIcon {
+                        isFolder: rowItem.isFolder
+                        mimeType: String(rowItem.modelData.mimeType || "")
                         size: 15
                         color: rowItem.isFolder ? Theme.colors.primary : Theme.colors.mutedForeground
                     }
@@ -485,7 +555,7 @@ Rectangle {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             padding: 12
-            text: "This folder is empty."
+            text: root.searchText.length > 0 ? "No files match this regex." : "This folder is empty."
             color: Theme.colors.mutedForeground
             font.family: Theme.fontFamily
             font.pixelSize: Theme.typography.xs
@@ -519,6 +589,7 @@ Rectangle {
             AppButton {
                 variant: "outline"
                 size: "sm"
+                iconName: root.allSelected ? "list-x" : (root.selectedCount > 0 ? "minus" : "list")
                 text: root.allSelected ? "Clear selection" : "Select all"
                 onClicked: root.toggleAll()
             }

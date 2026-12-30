@@ -49,8 +49,8 @@
   retried dynamically on the next refresh/launch.
 - `accounts.json` still contains only metadata (now including `google_id`);
   the master token remains only in the OS credential chain. See
-  `docs/DEPENDENCIES.md` for why the custom credential backend is kept rather
-  than QtKeychain.
+  `docs/DEPENDENCIES.md` for the keyring, Windows DPAPI, and memory fallback
+  chain.
 
 ## Rate limits, transient failures, and retries
 
@@ -151,12 +151,19 @@ new file with old bytes.
 - Normal downloads are processed before dedup placeholders so the first copy
   exists before any hardlink or local shortcut is created, regardless of path
   sort order.
-- Folder preview/selection: exploring resolves the tree first (including
-  nested shortcuts, with loop warnings), lets the user deselect files or
-  folders before starting, and only selected paths are included in the job.
-  During a download the same explorer dialog lists resolved items; pending
-  items can be excluded (`skipped`) or re-included, while done/downloading items
-  and non-traditional files cannot be toggled.
+- Inspect/selection: inspecting a file uses Drive metadata and permissions
+  APIs. Folder inspection resolves the tree first (including nested shortcuts,
+  with loop warnings) and lets the user select or deselect visible files before
+  starting. The complete resolved file list is retained; files outside the
+  selection start canceled and can be re-included in the in-queue inspector.
+  Pending items can be excluded/re-included; done/downloading items and
+  non-traditional files cannot be toggled.
+- Regex search is applied to visible names and paths. Visible selection actions
+  operate on the matching items, and folder selections include eligible
+  descendants.
+- Google Workspace files use Drive v3 export. The optional QtWebEngine
+  screenshot fallback is used only for read-only Google Docs whose API export
+  is blocked; it is not used for inspection.
 
 ## Collisions and concurrency
 

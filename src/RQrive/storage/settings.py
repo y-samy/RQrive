@@ -38,8 +38,8 @@ THEME_MODES = ("light", "dark", "system")
 DENSITIES = ("comfortable", "compact")
 MIN_CONCURRENCY = 1
 MAX_CONCURRENCY = 8
-MIN_SCREENSHOT_DPI = 72
-MAX_SCREENSHOT_DPI = 600
+MIN_SCREENSHOT_DPI = 20
+MAX_SCREENSHOT_DPI = 200
 MIN_SCREENSHOT_COMPRESSION_QUALITY = 1
 MAX_SCREENSHOT_COMPRESSION_QUALITY = 100
 
@@ -84,8 +84,8 @@ def default_settings() -> dict[str, Any]:
         "gsheets_export_format": "xlsx",
         "gslides_export_format": "pptx",
         "gdocs_screenshot_fallback": True,
-        "gdocs_screenshot_dpi": 150,
-        "gdocs_screenshot_compression_quality": 80,
+        "gdocs_screenshot_dpi": 100,
+        "gdocs_screenshot_compression_quality": 85,
         "split_downloads_page": False,
         "theme_id": detect_default_theme_id(),
         "theme_mode": "system",
@@ -246,7 +246,8 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     )
 
     sc_comp = raw.get(
-        "gdocs_screenshot_compression_quality", defaults["gdocs_screenshot_compression_quality"]
+        "gdocs_screenshot_compression_quality",
+        defaults["gdocs_screenshot_compression_quality"],
     )
     if isinstance(sc_comp, bool):
         sc_comp = defaults["gdocs_screenshot_compression_quality"]
@@ -255,7 +256,8 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     except TypeError, ValueError:
         sc_comp = defaults["gdocs_screenshot_compression_quality"]
     result["gdocs_screenshot_compression_quality"] = max(
-        MIN_SCREENSHOT_COMPRESSION_QUALITY, min(MAX_SCREENSHOT_COMPRESSION_QUALITY, sc_comp)
+        MIN_SCREENSHOT_COMPRESSION_QUALITY,
+        min(MAX_SCREENSHOT_COMPRESSION_QUALITY, sc_comp),
     )
 
     split_page = raw.get("split_downloads_page", defaults["split_downloads_page"])

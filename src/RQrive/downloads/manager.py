@@ -122,7 +122,7 @@ class ManagerOptions:
     gsheets_export_format: str = "xlsx"
     gslides_export_format: str = "pptx"
     gdocs_screenshot_fallback: bool = False
-    gdocs_screenshot_dpi: int = 300
+    gdocs_screenshot_dpi: int = 100
     gdocs_screenshot_compression_quality: int = 75
 
 
@@ -251,8 +251,8 @@ def _resolve_google_options(
             else defaults.gdocs_screenshot_dpi
         )
     except TypeError, ValueError:
-        dpi = 300
-    dpi = max(72, min(600, dpi))
+        dpi = 100
+    dpi = max(20, min(200, dpi))
 
     try:
         compression = int(
@@ -2077,6 +2077,27 @@ class DownloadManager:
             target = pdf_target
         url = preview_url(item.item_id)
         script = build_capture_script(dpi=dpi, compression=compression)
+
+        # Publish the fallback's actual output metadata before capture starts,
+        # so the queue immediately shows the PDF name, MIME type, path, and icon.
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return "canceled"
+            item.name = target.name
+            item.mime_type = "application/pdf"
+            item.export_mime_type = "application/pdf"
+            item.export_extension = ".pdf"
+            item.local_path = str(target)
+            item.size = 0
+            item.size_known = False
+            item.downloaded = 0
+            job.current_file = target.name
+            if job.kind == "file":
+                job.title = target.name
+                job.destination_path = str(target)
+            self._recalc_locked(job)
+            self._emit_job_locked("job_updated", job)
 
         def on_page_progress(current: int, total: int) -> None:
             with self._lock:

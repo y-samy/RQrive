@@ -43,6 +43,12 @@ V3_FILE_URL = "https://www.googleapis.com/drive/v3/files/{item_id}"
 
 V2_FIELDS = "id,title,mimeType,fileSize,downloadUrl,md5Checksum,modifiedDate,resourceKey"
 V3_FIELDS = "id,name,mimeType,size,md5Checksum,modifiedTime,resourceKey,shortcutDetails(targetId,targetMimeType)"
+V3_INSPECT_FIELDS = (
+    "id,name,mimeType,size,md5Checksum,createdTime,modifiedTime,description,webViewLink,"
+    "shared,starred,owners(displayName,emailAddress,me),"
+    "permissions(id,type,role,emailAddress,displayName,domain,allowFileDiscovery,deleted),"
+    "shortcutDetails(targetId,targetMimeType)"
+)
 V3_LIST_FIELDS = f"nextPageToken,files({V3_FIELDS})"
 
 _RETRYABLE_403_REASONS = {
@@ -358,6 +364,18 @@ class DriveClient:
         data = _parse_json(response)
         self._close_quietly(response)
         return self._item_from_v3(data, item_id)
+
+    def get_inspect_details(self, item_id: str, abort: AbortFn | None = None) -> dict[str, Any]:
+        """Fetch API-backed file details and permission entries for Inspect."""
+        response = self._request(
+            "GET",
+            V3_FILE_URL.format(item_id=item_id),
+            params={"supportsAllDrives": "true", "fields": V3_INSPECT_FIELDS},
+            abort=abort,
+        )
+        data = _parse_json(response)
+        self._close_quietly(response)
+        return data if isinstance(data, dict) else {}
 
     @staticmethod
     def _shortcut_fields(data: dict[str, Any]) -> tuple[str, str]:

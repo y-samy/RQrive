@@ -13,6 +13,7 @@ Threading contract
 from __future__ import annotations
 
 import logging
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -61,10 +62,10 @@ from ..storage.settings import (
     FILE_DEDUP_MODES,
     FOLDER_DEDUP_MODES,
     MAX_CONCURRENCY,
-    MAX_SCREENSHOT_COMPRESSION,
+    MAX_SCREENSHOT_COMPRESSION_QUALITY,
     MAX_SCREENSHOT_DPI,
     MIN_CONCURRENCY,
-    MIN_SCREENSHOT_COMPRESSION,
+    MIN_SCREENSHOT_COMPRESSION_QUALITY,
     MIN_SCREENSHOT_DPI,
     SHORTCUT_KINDS,
     SHORTCUT_MODES,
@@ -470,7 +471,7 @@ class DownloadsController(QObject):
                 self._settings.get("gdocs_screenshot_fallback", False)
             ),
             "gdocs_screenshot_dpi": int(
-                self._settings.get("gdocs_screenshot_dpi", 300)
+                self._settings.get("gdocs_screenshot_dpi", 100)
             ),
             "gdocs_screenshot_compression_quality": int(
                 self._settings.get("gdocs_screenshot_compression_quality", 75)
@@ -1044,6 +1045,7 @@ class SettingsController(QObject):
     gdocsScreenshotDpiChanged = Signal()
     gdocsScreenshotCompressionChanged = Signal()
     splitDownloadsPageChanged = Signal()
+    settingsImported = Signal()
 
     def __init__(
         self, settings: SettingsStore, paths: Any, parent: QObject | None = None
@@ -1052,6 +1054,11 @@ class SettingsController(QObject):
         self._settings = settings
         self._paths = paths
         self._symlink_available = bool(symlinks_available())
+
+    @Property(str, constant=True)
+    def webProfilesDir(self) -> str:
+        """Root of the persistent per-account Qt WebEngine profile storage."""
+        return str(self._paths.web_profiles_dir)
 
     @staticmethod
     def _format_list(value: Any) -> list[str]:
@@ -1366,7 +1373,7 @@ class SettingsController(QObject):
 
     @Property(int, notify=gdocsScreenshotDpiChanged)
     def gdocsScreenshotDpi(self) -> int:
-        return int(self._settings.get("gdocs_screenshot_dpi", 300))
+        return int(self._settings.get("gdocs_screenshot_dpi", 100))
 
     @Slot(int)
     def setGdocsScreenshotDpi(self, dpi: int) -> None:
@@ -1387,8 +1394,8 @@ class SettingsController(QObject):
     def setGdocsScreenshotCompression(self, quality: int) -> None:
         try:
             clamped = max(
-                MIN_SCREENSHOT_COMPRESSION,
-                min(MAX_SCREENSHOT_COMPRESSION, int(quality)),
+                MIN_SCREENSHOT_COMPRESSION_QUALITY,
+                min(MAX_SCREENSHOT_COMPRESSION_QUALITY, int(quality)),
             )
         except TypeError, ValueError:
             return
@@ -1554,6 +1561,67 @@ class SettingsController(QObject):
         if self.splitDownloadsPage != old_split:
             self.splitDownloadsPageChanged.emit()
         return True
+
+    @Slot(str, result=bool)
+    def exportSettings(self, file_name: str) -> bool:
+        """Export non-secret app settings as portable JSON."""
+        try:
+            path = self._local_file_path(file_name)
+            if not path:
+                return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(
+                json.dumps(self._settings.snapshot(), indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            return True
+        except (OSError, TypeError, ValueError):
+            log.exception("Could not export RQrive settings")
+            return False
+
+    @Slot(str, result=bool)
+    def importSettings(self, file_name: str) -> bool:
+        """Import validated non-secret app settings from a JSON file."""
+        try:
+            path = self._local_file_path(file_name)
+            if not path:
+                return False
+            values = json.loads(path.read_text(encoding="utf-8-sig"))
+            if not isinstance(values, dict):
+                return False
+            # SettingsStore validation keeps supported platform-specific values
+            # in storage; runtime download code chooses only formats supported
+            # by the current operating system.
+            self._settings.update(values)
+        except (OSError, TypeError, ValueError):
+            log.exception("Could not import RQrive settings")
+            return False
+        self.downloadDirChanged.emit()
+        self.concurrencyChanged.emit(self.concurrency)
+        self.collisionPolicyChanged.emit()
+        self.driveFolderShortcutModeChanged.emit()
+        self.driveFileShortcutModeChanged.emit()
+        self.urlShortcutFormatsChanged.emit()
+        self.fileDedupModeChanged.emit()
+        self.fileDedupShortcutKindChanged.emit()
+        self.folderDedupModeChanged.emit()
+        self.folderDedupShortcutKindChanged.emit()
+        self.gdocsExportFormatChanged.emit()
+        self.gsheetsExportFormatChanged.emit()
+        self.gslidesExportFormatChanged.emit()
+        self.gdocsScreenshotFallbackChanged.emit()
+        self.gdocsScreenshotDpiChanged.emit()
+        self.gdocsScreenshotCompressionChanged.emit()
+        self.splitDownloadsPageChanged.emit()
+        self.settingsImported.emit()
+        return True
+
+    @staticmethod
+    def _local_file_path(file_name: str) -> Path | None:
+        raw = str(file_name or "").strip()
+        if raw.startswith("file:"):
+            raw = QUrl(raw).toLocalFile()
+        return Path(raw) if raw else None
 
     @Slot(result=bool)
     def openAppHome(self) -> bool:

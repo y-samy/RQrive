@@ -169,6 +169,16 @@ Item {
                         wrapMode: Text.WordWrap
                         lineHeight: 1.3
                     }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Web login sessions are stored separately as per-account Qt WebEngine profiles under " + Settings.webProfilesDir + ". These profiles contain the browser cookies and site data used for read-only Google Docs capture. Removing a web session deletes that account's profile."
+                        color: Theme.colors.mutedForeground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.typography.xs
+                        wrapMode: Text.WordWrap
+                        lineHeight: 1.3
+                        textFormat: Text.PlainText
+                    }
                 }
             }
         }

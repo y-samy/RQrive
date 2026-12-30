@@ -151,6 +151,12 @@ class ThemeManager(QObject):
                 hints.colorSchemeChanged.connect(self._on_system_color_scheme_changed)
             except Exception:  # pragma: no cover - platform dependent
                 pass
+        app = QGuiApplication.instance()
+        if app is not None and hasattr(app, "paletteChanged"):
+            try:
+                app.paletteChanged.connect(self._on_system_color_scheme_changed)
+            except Exception:  # pragma: no cover - platform dependent
+                pass
 
     # --------------------------------------------------------------- loading
     def _load_packs(self, themes_dir: Path) -> None:
@@ -344,6 +350,23 @@ class ThemeManager(QObject):
         self.themeIdChanged.emit()
         self.themeNameChanged.emit()
         self._emit_all_token_signals()
+
+    @Slot()
+    def reloadSettings(self) -> None:
+        """Refresh theme settings after a settings file import."""
+        theme_id = str(self._settings.get("theme_id", self.defaultThemeId))
+        if theme_id not in self._themes:
+            theme_id = self.defaultThemeId
+        mode = str(self._settings.get("theme_mode", "system"))
+        density = str(self._settings.get("density", "comfortable"))
+        self.setTheme(theme_id)
+        self.setMode(mode)
+        self.setDensity(density)
+        dark = self._detect_system_dark()
+        if dark != self._system_dark:
+            self._system_dark = dark
+            if self._mode == "system":
+                self._apply_resolved_mode("dark" if dark else "light")
 
     @Slot(str)
     def setMode(self, mode: str) -> None:

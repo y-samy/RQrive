@@ -450,12 +450,12 @@ AppCard {
             AppButton {
                 variant: "outline"
                 iconName: "folder-open"
-                text: Downloads.previewBusy ? "Exploring..." : "Explore"
+                text: Downloads.previewBusy ? "Inspecting..." : "Inspect"
                 enabled: !root.submitting && !Downloads.previewBusy
                          && root.sourceValid && root.hasAccount
                 onClicked: root.explore()
                 ToolTip.visible: hovered
-                ToolTip.text: "Browse folder contents and choose files to download"
+                ToolTip.text: "Inspect file details or browse a folder and choose files"
             }
             AppButton {
                 text: "Download"
@@ -867,19 +867,19 @@ AppCard {
                     RowLayout {
                         visible: root.gdocsScreenshotFallback
                         spacing: 6
-                        OptionLabel { text: "DPI" }
+                        OptionLabel { text: "Source quality" }
                         AppButton {
                             variant: "outline"
                             size: "sm"
                             iconName: "minus"
                             implicitWidth: 26
-                            enabled: root.gdocsScreenshotDpi > 72
-                            onClicked: root.gdocsScreenshotDpi = Math.max(72, root.gdocsScreenshotDpi - 25)
+                            enabled: root.gdocsScreenshotDpi > 20
+                            onClicked: root.gdocsScreenshotDpi = Math.max(20, root.gdocsScreenshotDpi - 10)
                         }
                         Text {
                             Layout.preferredWidth: 34
                             horizontalAlignment: Text.AlignHCenter
-                            text: String(root.gdocsScreenshotDpi)
+                            text: root.gdocsScreenshotDpi + "%"
                             color: Theme.colors.foreground
                             font.family: Theme.monoFontFamily
                             font.pixelSize: Theme.typography.xs
@@ -890,24 +890,24 @@ AppCard {
                             size: "sm"
                             iconName: "plus"
                             implicitWidth: 26
-                            enabled: root.gdocsScreenshotDpi < 600
-                            onClicked: root.gdocsScreenshotDpi = Math.min(600, root.gdocsScreenshotDpi + 25)
+                            enabled: root.gdocsScreenshotDpi < 200
+                            onClicked: root.gdocsScreenshotDpi = Math.min(200, root.gdocsScreenshotDpi + 10)
                         }
                         Text {
                             color: Theme.colors.mutedForeground
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.typography.xs
                             text: {
-                                var dpi = root.gdocsScreenshotDpi
+                                var dpi = 150 * root.gdocsScreenshotDpi / 100
                                 var comp = root.gdocsScreenshotCompressionQuality
-                                var mult = (dpi / 150.0) * (dpi / 150.0)
+                                var mult = (root.gdocsScreenshotDpi / 100.0) * (root.gdocsScreenshotDpi / 100.0)
                                 var pixels = (8.5 * dpi) * (11.0 * dpi)
                                 var q = Math.max(0.01, Math.min(1.0, comp / 100.0))
                                 var bpp = comp >= 99 ? 0.35 : (0.03 + 0.14 * q * q)
                                 var mb = (pixels * bpp) / (1024 * 1024)
                                 var multText = mult < 10 ? mult.toFixed(1) : String(Math.round(mult))
                                 var sizeText = mb < 1 ? (Math.round(mb * 1024) + " KB") : (mb.toFixed(1) + " MB")
-                                return "~" + multText + "x vs 150 DPI (~" + sizeText + "/page)"
+                                return "~" + multText + "x pixel area (~" + sizeText + "/page)"
                             }
                         }
                     }
@@ -915,7 +915,7 @@ AppCard {
                     RowLayout {
                         visible: root.gdocsScreenshotFallback
                         spacing: 6
-                        OptionLabel { text: "Compression" }
+                        OptionLabel { text: "Compression Quality" }
                         AppButton {
                             variant: "outline"
                             size: "sm"
@@ -1024,15 +1024,109 @@ AppCard {
         FolderExplorerPanel {
             id: inlineExplorer
             Layout.fillWidth: true
-            visible: root.explorerOpen
+            visible: root.explorerOpen && root.previewResult
+                     && root.previewResult.root && root.previewResult.root.isFolder === true
             maxListHeight: root.fullPage ? 420 : 220
             onConfirmed: function(paths) {
                 root.selectedPaths = paths
-                root.useSelection = paths.length > 0
+                root.useSelection = true
                 root.explorerOpen = false
                 root.localError = ""
             }
             onClosed: root.explorerOpen = false
+        }
+
+        AppCard {
+            Layout.fillWidth: true
+            visible: root.explorerOpen && root.previewResult
+                     && root.previewResult.root && root.previewResult.root.isFolder !== true
+            padding: 12
+            implicitHeight: fileInspectDetails.implicitHeight + padding * 2
+            ColumnLayout {
+                id: fileInspectDetails
+                anchors.fill: parent
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    MimeIcon {
+                        mimeType: String(root.previewResult.root
+                                         ? root.previewResult.root.mimeType || "" : "")
+                        size: 16
+                        color: Theme.colors.primary
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: String(root.previewResult.root
+                                     ? root.previewResult.root.name || "File details"
+                                     : "File details")
+                        color: Theme.colors.foreground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.typography.sm
+                        font.weight: Theme.typography.weightSemibold
+                        elide: Text.ElideRight
+                    }
+                    AppButton {
+                        variant: "ghost"
+                        size: "sm"
+                        iconName: "x"
+                        onClicked: root.explorerOpen = false
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Close inspection"
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: {
+                        var info = root.previewResult.root || {}
+                        var details = info.details || {}
+                        var lines = ["Type: " + String(info.mimeType || "Unknown"),
+                                     "Size: " + String(info.sizeText || "Unknown")]
+                        if (details.owners && details.owners.length > 0) {
+                            var ownerNames = []
+                            for (var i = 0; i < details.owners.length; i++)
+                                ownerNames.push(String(details.owners[i].displayName || details.owners[i].emailAddress || ""))
+                            lines.push("Owner: " + ownerNames.join(", "))
+                        }
+                        if (details.createdTime) lines.push("Created: " + String(details.createdTime))
+                        if (details.modifiedTime) lines.push("Modified: " + String(details.modifiedTime))
+                        if (details.description) lines.push("Description: " + String(details.description))
+                        if (details.shared === true) lines.push("Shared: Yes")
+                        if (details.webViewLink) lines.push("Drive link: " + String(details.webViewLink))
+                        return lines.join("\n")
+                    }
+                    color: Theme.colors.mutedForeground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.typography.xs
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: (root.previewResult.root && root.previewResult.root.details
+                            && root.previewResult.root.details.permissions) || []
+                    delegate: Text {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        text: {
+                            var who = modelData.emailAddress || modelData.displayName
+                                       || modelData.domain || modelData.type || "Permission"
+                            return String(who) + " — " + String(modelData.role || "access")
+                        }
+                        color: Theme.colors.foreground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.typography.xs
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: !(root.previewResult.root && root.previewResult.root.details
+                               && root.previewResult.root.details.permissions
+                               && root.previewResult.root.details.permissions.length > 0)
+                    text: "No permission entries were returned for this file."
+                    color: Theme.colors.mutedForeground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.typography.xs
+                }
+            }
         }
 
         // Error bar

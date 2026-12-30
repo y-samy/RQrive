@@ -100,7 +100,7 @@ Window {{
     property bool shuttingDown: false
     property var captureProfile: null
 
-    function loadUrl(u) {{ view.url = u }}
+    function loadUrl(u, zoom) {{ view.zoomFactor = zoom; view.url = u }}
     function checkContainer(js) {{
         view.runJavaScript(js, function(res) {{
             captureWin.jsCheckResult(Boolean(res))
@@ -436,7 +436,18 @@ class QtGDocsCaptureRunner(QObject):
                 "Starting minimized QtWebEngine capture for %s (off-the-record; no web session)",
                 session.doc_id,
             )
-        QMetaObject.invokeMethod(window, "loadUrl", Q_ARG("QVariant", session.url))
+        source_match = re.search(r"window\.__RQRIVE_SOURCE_QUALITY\s*=\s*(\d+)", session.script)
+        source_quality = int(source_match.group(1)) if source_match else 100
+        # QtWebEngine accepts zoom factors only from 0.25 through 5.0.
+        # Values above 500% are rejected, so keep the native browser zoom at
+        # its maximum and let the stitch canvas provide the extra output scale.
+        zoom_factor = min(5.0, max(20, min(200, source_quality)) / 20.0)
+        QMetaObject.invokeMethod(
+            window,
+            "loadUrl",
+            Q_ARG("QVariant", session.url),
+            Q_ARG("QVariant", zoom_factor),
+        )
 
     @Slot(str)
     def _on_cancel(self, req_id: str) -> None:
@@ -548,9 +559,10 @@ class QtGDocsCaptureRunner(QObject):
         try:
             dpi = 150
             for line in session.script.splitlines()[:5]:
-                if line.startswith("window.__RQRIVE_DPI"):
+                if line.startswith("window.__RQRIVE_SOURCE_QUALITY"):
                     raw = line.split("=", 1)[1].strip().rstrip(";")
-                    dpi = max(72, min(600, int(raw)))
+                    source_quality = max(20, min(200, int(raw)))
+                    dpi = round(150 * source_quality / 100)
                     break
             existing = [path for path in session.downloaded_files if path.exists()]
             size = write_images_to_pdf(existing, session.target_path, dpi=dpi)

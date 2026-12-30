@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 import re
 from dataclasses import dataclass
 
@@ -103,6 +104,24 @@ def append_export_extension(name: str, extension: str) -> str:
     if name.lower().endswith(ext.lower()):
         return name
     return f"{name}{ext}"
+
+
+def append_mime_extension(name: str, mime_type: str) -> str:
+    """Add a known MIME extension when a Drive name has no suffix."""
+    if not name or not mime_type or re.search(r"\.[^.]+$", name):
+        return name
+    mime = mime_type.split(";", 1)[0].strip().lower()
+    if (
+        not mime
+        or mime == "application/octet-stream"
+        or mime.startswith("application/vnd.google-apps.")
+    ):
+        return name
+    extension = mimetypes.guess_extension(mime, strict=False) or ""
+    extension = {".jpe": ".jpg", ".htm": ".html"}.get(extension, extension)
+    if not re.fullmatch(r"\.[a-z0-9]{1,10}", extension, re.IGNORECASE):
+        return name
+    return f"{name}{extension}"
 
 
 def native_label(mime_type: str) -> str:
