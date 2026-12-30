@@ -1,17 +1,12 @@
-from pathlib import Path
-import json
+"""RQrive - a PySide6/QML Google Drive download manager."""
 
-from PySide6.QtWidgets import QApplication
-from RQrive.MainWindow import MainWindow
+from __future__ import annotations
 
-def main():
-    app = QApplication()
-    config_file = Path('config.json').resolve()
-    config = None
-    try:
-        with config_file.open('r') as file:
-            config = json.load(file)
-    except json.JSONDecodeError, FileNotFoundError, IOError:
-        config = None
-    main_window = MainWindow(config)
-    app.exec()
+__version__ = "1.0.0"
+__all__ = ["__version__"]
+
+
+def main(argv: list[str] | None = None) -> int:
+    from .app import main as _main
+
+    return _main(argv)

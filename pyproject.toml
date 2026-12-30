@@ -1,16 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "rqrive"
-version = "0.1.0"
-description = "A file downloader for google drive which allows downloading read-only files"
+version = "1.0.0"
+description = "A PySide6/QML desktop download manager for Google Drive read-only files"
 readme = "README.md"
 requires-python = ">=3.14"
+license = { file = "LICENSE" }
 dependencies = [
     "gpsoauth",
     "hurry-filesize>=0.9",
-    "nuitka",
-    "pyinstaller",
+    "keyring>=25.0",
+    "nuitka>=2.8",
+    "pyinstaller>=6.17",
     "pyside6>=6.9.2",
+    "requests>=2.32",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+rqrive = "RQrive:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/RQrive"]
 
 [tool.uv.sources]
 gpsoauth = { git = "https://github.com/simon-weber/gpsoauth", rev = "master" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.rqrive.packaging]
+# Two supported Windows distribution formats:
+# 1. standalone: single self-extracting executable (RQrive.exe)
+# 2. portable-zip: self-contained folder compressed into a clean zip archive
+standalone_pyinstaller = ".\\packaging\\build_pyinstaller.ps1"
+portable_zip_pyinstaller = ".\\packaging\\build_pyinstaller.ps1 -OneDir -Zip"
+standalone_nuitka = ".\\packaging\\build_nuitka.ps1 -OneFile"
+portable_zip_nuitka = ".\\packaging\\build_nuitka.ps1 -Zip"
