@@ -27,8 +27,8 @@ if ($OneFile -and $Zip) {
     throw "-Zip packages an onedir/standalone folder and cannot be combined with -OneFile."
 }
 if ($AllFormats) {
-    & $PSCommandPath -Backend $Backend -Zip -NoSync:$NoSync
-    & $PSCommandPath -Backend $Backend -OneFile -NoSync:$NoSync
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -Backend $Backend -Zip -NoSync:$NoSync
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -Backend $Backend -OneFile -NoSync:$NoSync
     return
 }
 
@@ -68,7 +68,7 @@ if ($Zip) { $BuildParams.Zip = $true }
 if ($Backend -eq "PyInstaller") {
     & (Join-Path $PSScriptRoot "build_pyinstaller.ps1") @BuildParams
 } else {
-    $BuildParams.OutputDir = if ($OutputDir) { $OutputDir } else { "dist-nuitka-cli" }
+    $BuildParams.OutputDir = if ($OutputDir) { $OutputDir } else { "dist\.build\nuitka-cli" }
     & (Join-Path $PSScriptRoot "build_nuitka.ps1") @BuildParams
 }
 if ($LASTEXITCODE -ne 0) {

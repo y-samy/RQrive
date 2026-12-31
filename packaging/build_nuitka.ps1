@@ -38,9 +38,9 @@ Set-Location $RepoRoot
 $Version = (Select-String -Path (Join-Path $RepoRoot "pyproject.toml") -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
 
 if ($AllFormats) {
-    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -Zip -Jobs:$Jobs -JobCount $JobCount
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -CliOnly:$CliOnly -Zip -Jobs:$Jobs -JobCount $JobCount
     if ($LASTEXITCODE -ne 0) { throw "Nuitka standalone build failed." }
-    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -OneFile -Jobs:$Jobs -JobCount $JobCount
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -CliOnly:$CliOnly -OneFile -Jobs:$Jobs -JobCount $JobCount
     if ($LASTEXITCODE -ne 0) { throw "Nuitka one-file build failed." }
     return
 }
@@ -56,10 +56,12 @@ if (-not $Python) {
 
 $Mode = if ($OneFile) { "onefile" } else { "standalone" }
 if (-not $OutputDir) {
-    $OutputDir = Join-Path $RepoRoot "dist-nuitka"
+    $DefaultOutput = if ($CliOnly) { "dist\.build\nuitka-cli" } else { "dist\.build\nuitka" }
+    $OutputDir = Join-Path $RepoRoot $DefaultOutput
 } elseif (-not [IO.Path]::IsPathRooted($OutputDir)) {
     $OutputDir = Join-Path $RepoRoot $OutputDir
 }
+$ReleaseDir = Join-Path $RepoRoot "dist"
 $IconPath = Join-Path $RepoRoot "packaging\rqrive.ico"
 
 $ExeName = if ($CliOnly) { "RQrive-cli.exe" } else { "RQrive.exe" }
@@ -75,6 +77,7 @@ $NuitkaArgs = @(
     "--product-version=$($Version).0",
     "--file-description=RQrive Google Drive download manager",
     "--copyright=MIT License",
+    "--include-windows-runtime-dlls=yes",
     "--assume-yes-for-downloads",
     "--remove-output"
 )
@@ -82,6 +85,7 @@ $NuitkaArgs = @(
 if (-not $CliOnly) {
     $NuitkaArgs += "--include-package=RQrive"
     $NuitkaArgs += "--enable-plugins=pyside6"
+    $NuitkaArgs += "--include-qt-plugins=qml"
     $NuitkaArgs += "--include-data-dir=src\RQrive\ui=RQrive\ui"
     $NuitkaArgs += "--include-data-dir=src\RQrive\downloads\assets=RQrive\downloads\assets"
 }
@@ -102,7 +106,8 @@ if ($Jobs) {
     }
 }
 
-$NuitkaArgs += if ($CliOnly) { "packaging\cli_entrypoint.py" } else { "packaging\entrypoint.py" }
+$SourcePath = if ($CliOnly) { "packaging\cli_entrypoint.py" } else { "packaging\entrypoint.py" }
+$NuitkaArgs += $SourcePath
 
 Write-Host "Building RQrive with Nuitka ($Mode) using $Python" -ForegroundColor Cyan
 
@@ -126,23 +131,26 @@ try {
     }
 }
 
-Write-Host "Build finished under dist-nuitka (executable name: $ExeName)" -ForegroundColor Green
+Write-Host "Build finished under $OutputDir (executable name: $ExeName)" -ForegroundColor Green
 
+if (($Zip -and -not $OneFile) -or $OneFile) {
+    New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+}
 if ($Zip -and -not $OneFile) {
-    $DistFolder = Get-ChildItem -Path $OutputDir -Directory | Where-Object { $_.Name -like "*.dist" } | Select-Object -First 1
-    if ($DistFolder) {
+    $DistFolder = Join-Path $OutputDir "$([IO.Path]::GetFileNameWithoutExtension($SourcePath)).dist"
+    if (Test-Path $DistFolder) {
         $Name = if ($CliOnly) { "RQrive-cli" } else { "RQrive" }
         $ZipName = "$Name-$Version-windows-x64-nuitka-portable.zip"
-        $ZipPath = Join-Path $OutputDir $ZipName
+        $ZipPath = Join-Path $ReleaseDir $ZipName
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
-        Compress-Archive -Path $DistFolder.FullName -DestinationPath $ZipPath -CompressionLevel Optimal
+        Compress-Archive -Path $DistFolder -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green
     } else {
-        Write-Warning "No standalone .dist folder found under $OutputDir to zip."
+        Write-Warning "No standalone .dist folder found at $DistFolder to zip."
     }
 }
 if ($OneFile) {
-    $VersionedExe = Join-Path $OutputDir ($ExeName -replace '\.exe$', "-$Version-nuitka-onefile.exe")
+    $VersionedExe = Join-Path $ReleaseDir ($ExeName -replace '\.exe$', "-$Version-nuitka-onefile.exe")
     Copy-Item (Join-Path $OutputDir $ExeName) $VersionedExe -Force
     Write-Host "Versioned executable: $VersionedExe" -ForegroundColor Green
 }

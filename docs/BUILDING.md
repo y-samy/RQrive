@@ -6,14 +6,29 @@ Two recipes are provided:
 
 | Tool | Script | Output options |
 | --- | --- | --- |
-| PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone folder `dist\RQrive\RQrive.exe` (default); `-Zip` adds a versioned Windows x64 archive; `-OneFile` builds a single exe |
-| Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist-nuitka\` (default); add `-Zip` for a versioned Windows x64 archive; `-OneFile` -> single exe |
-| CLI-only | `packaging/build_cli.ps1` | Prepares `.venv-cli` without PySide6 and builds `RQrive-cli` with PyInstaller (default) or Nuitka |
+| PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone folder under `dist\.build\pyinstaller\dist\` (default); `-Zip` adds `dist\RQrive-<version>-windows-x64-pyinstaller-portable.zip`; `-OneFile` builds `dist\RQrive-<version>-pyinstaller-onefile.exe` |
+| Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist\.build\nuitka\` (default); add `-Zip` for `dist\RQrive-<version>-windows-x64-nuitka-portable.zip`; `-OneFile` -> `dist\RQrive-<version>-nuitka-onefile.exe` |
+| CLI-only | `packaging/build_cli.ps1` | Prepares `.venv-cli` without PySide6 and builds `RQrive-cli` with PyInstaller (default) or Nuitka; release assets use the same versioned names with the `RQrive-cli` prefix |
 
 Use `packaging/build_windows.ps1` to build portable ZIP and one-file outputs
 with both PyInstaller and Nuitka, plus both CLI backends and the per-user MSI.
 Use `-SkipInstaller` to omit the MSI. Artifact names include version, Windows
-x64, backend, and format. The MSI is placed in `dist/installers/`.
+x64, backend, and format. Release assets are written directly to the root of
+`dist/`; build intermediates stay under `dist/.build/`. The MSI is placed
+directly in `dist/` as `dist/RQrive-<version>-windows-x64-per-user.msi`.
+
+Use `-Format` to run only selected parts of the monolithic build, for example
+to continue after a failure without repeating completed stages:
+
+```powershell
+.\packaging\build_windows.ps1 -Format cli       # Both CLI backends
+.\packaging\build_windows.ps1 -Format msi,cli   # MSI plus both CLI backends
+.\packaging\build_windows.ps1 -Format nuitka    # GUI Nuitka standalone + onefile
+```
+
+`-Format` accepts `all`, `pyinstaller`, `msi`, `nuitka`, `cli`,
+`pyinstaller-cli`, and `nuitka-cli`. The default is `all`. Stages always run in
+monolithic order, and `msi` reuses an existing PyInstaller payload when present.
 
 Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 `pyproject.toml`:
@@ -45,8 +60,9 @@ uv sync --group desktop --group dev --extra packaging
   `winget install --id Microsoft.DotNet.SDK.8 --exact`. The WiX SDK restores
   from NuGet during `dotnet build`; installing the separate WiX CLI with winget
   does not install the .NET SDK required by this project.
-  `packaging/build_msi.ps1 -NoBuild` packages an existing `dist/RQrive` payload;
-  without that switch, it builds the PyInstaller payload first.
+  `packaging/build_msi.ps1 -NoBuild` packages an existing
+  `dist/.build/pyinstaller/dist/RQrive` payload; without that switch, it builds
+  the PyInstaller payload first. The named MSI is copied to the root of `dist/`.
 - **Nuitka compiler:** Nuitka needs a C compiler. On Windows, use Visual Studio
   Build Tools with the **Desktop development with C++** workload and build from
   an x64 Native Tools command prompt to use MSVC. Alternatively, Nuitka can
@@ -68,6 +84,7 @@ bash packaging/build_linux.sh                         # All GUI and CLI releases
 bash packaging/build_linux.sh --format pyinstaller   # PyInstaller tar.gz
 bash packaging/build_linux.sh --format nuitka        # Nuitka one-file tar.gz
 bash packaging/build_linux.sh --format nuitka --nuitka-mode standalone
+bash packaging/build_linux.sh --format cli            # CLI PyInstaller and Nuitka archives
 bash packaging/build_linux.sh --format all
 ```
 

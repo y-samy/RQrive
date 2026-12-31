@@ -6,6 +6,8 @@
     Builds the GUI by default. -CliOnly builds RQrive-cli.exe without PySide6
     or QML. Builds use portable folders by default; add -Zip to package the
     folder, or use -OneFile for a single exe (which cannot be combined with -Zip).
+    Build intermediates stay under dist\.build; release assets are copied to
+    the root of dist with versioned names.
 
 .EXAMPLE
     .\packaging\build_pyinstaller.ps1 -Zip
@@ -44,22 +46,29 @@ if (-not $Python) {
     }
 }
 
+if ($OneFile -and $Zip) {
+    throw "-Zip packages the standalone folder and cannot be combined with -OneFile."
+}
+
 Write-Host "Building RQrive with PyInstaller using $Python" -ForegroundColor Cyan
 
+$BuildName = if ($CliOnly) { "RQrive-cli" } else { "RQrive" }
+$ExeName = "$BuildName.exe"
 $SpecPath = if ($CliOnly) { "packaging\RQrive-cli.spec" } else { "packaging\RQrive.spec" }
-$ArgsList = @("-m", "PyInstaller", "--noconfirm", $SpecPath)
+$ReleaseDir = Join-Path $RepoRoot "dist"
+$BuildRoot = Join-Path $ReleaseDir $(if ($CliOnly) { ".build\pyinstaller-cli" } else { ".build\pyinstaller" })
+$DistPath = Join-Path $BuildRoot "dist"
+$WorkPath = Join-Path $BuildRoot "work"
+$ArgsList = @("-m", "PyInstaller", "--noconfirm", "--distpath", $DistPath, "--workpath", $WorkPath)
 if (-not $NoClean) {
     $ArgsList += "--clean"
 }
+$ArgsList += $SpecPath
 
 if ($OneFile) {
     Remove-Item Env:RQRIVE_ONEDIR -ErrorAction SilentlyContinue
 } else {
     $env:RQRIVE_ONEDIR = "1"
-}
-
-if ($OneFile -and $Zip) {
-    throw "-Zip packages the standalone folder and cannot be combined with -OneFile."
 }
 
 try {
@@ -71,19 +80,19 @@ try {
     Remove-Item Env:RQRIVE_ONEDIR -ErrorAction SilentlyContinue
 }
 
+New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+
 if (-not $OneFile) {
-    $BuildName = if ($CliOnly) { "RQrive-cli" } else { "RQrive" }
-    $FolderPath = Join-Path $RepoRoot "dist\$BuildName"
-    Write-Host "Build finished: $FolderPath\$BuildName.exe" -ForegroundColor Green
+    $FolderPath = Join-Path $DistPath $BuildName
+    Write-Host "Build finished: $FolderPath\$ExeName" -ForegroundColor Green
     if ($Zip) {
-        $ZipPath = Join-Path $RepoRoot "dist\$BuildName-$Version-windows-x64-pyinstaller-portable.zip"
+        $ZipPath = Join-Path $ReleaseDir "$BuildName-$Version-windows-x64-pyinstaller-portable.zip"
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $FolderPath -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green
     }
 } else {
-    $ExeName = if ($CliOnly) { "RQrive-cli.exe" } else { "RQrive.exe" }
-    $VersionedExe = Join-Path $RepoRoot "dist\$($ExeName -replace '\.exe$', "-$Version-pyinstaller-onefile.exe")"
-    Copy-Item (Join-Path $RepoRoot "dist\$ExeName") $VersionedExe -Force
+    $VersionedExe = Join-Path $ReleaseDir "$BuildName-$Version-pyinstaller-onefile.exe"
+    Copy-Item (Join-Path $DistPath $ExeName) $VersionedExe -Force
     Write-Host "Build finished: $VersionedExe" -ForegroundColor Green
 }

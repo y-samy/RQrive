@@ -326,14 +326,19 @@ Additional documentation: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 Both recipes are under `packaging/`:
 
 ```powershell
-# Build versioned portable ZIPs and one-file executables with both backends
+# Build versioned portable ZIPs, one-file executables, and the MSI;
+# release assets go to the root of dist/ and intermediates to dist/.build/
 .\packaging\build_windows.ps1
 
-# PyInstaller - portable folder by default (or -OneFile for one exe)
+# Continue only selected stages, e.g. the CLI backends or MSI plus CLI
+.\packaging\build_windows.ps1 -Format cli
+.\packaging\build_windows.ps1 -Format msi,cli
+
+# PyInstaller - portable folder under dist\.build\ by default (or -OneFile for one exe)
 .\packaging\build_pyinstaller.ps1
 .\packaging\build_pyinstaller.ps1 -Zip
 
-# Nuitka - compiled standalone dist-nuitka\...\RQrive.exe (or -OneFile)
+# Nuitka - compiled standalone under dist\.build\nuitka\ (or -OneFile)
 .\packaging\build_nuitka.ps1
 .\packaging\build_nuitka.ps1 -Zip
 .\packaging\build_nuitka.ps1 -OneFile

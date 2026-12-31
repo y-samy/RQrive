@@ -3,7 +3,7 @@
     <OutputType>Package</OutputType>
     <Platform>x64</Platform>
     <Version Condition="'$(Version)' == ''">1.2.0</Version>
-    <PayloadDir Condition="'$(PayloadDir)' == ''">../../dist/RQrive</PayloadDir>
+    <PayloadDir Condition="'$(PayloadDir)' == ''">../../dist/.build/pyinstaller/dist/RQrive</PayloadDir>
     <DefineConstants>Version=$(Version);PayloadDir=$(PayloadDir)</DefineConstants>
     <!-- Per-user installs under LocalAppData trigger these warnings/errors
          for the harvested <Files> components; they are expected here. -->

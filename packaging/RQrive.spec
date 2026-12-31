@@ -5,9 +5,9 @@ Build from the repository root:
 
     python -m PyInstaller --noconfirm --clean packaging/RQrive.spec
 
-Set ``RQRIVE_ONEDIR=1`` to produce ``dist/RQrive/RQrive.exe`` plus a folder
-instead of a single-file executable.  One-dir starts faster and is the more
-robust choice for QtWebEngine on locked-down machines.
+Set ``RQRIVE_ONEDIR=1`` to produce a ``RQrive/RQrive.exe`` folder instead of a
+single-file executable.  One-dir starts faster and is the more robust choice
+for QtWebEngine on locked-down machines.
 
 Qt resources are collected by PyInstaller's own PySide6 hooks:
 

@@ -30,7 +30,7 @@ Quick reference:
 
 Files:
 
-- `build_windows.ps1` - builds portable ZIP and one-file formats with both PyInstaller and Nuitka.
+- `build_windows.ps1` - builds portable ZIP and one-file formats with both PyInstaller and Nuitka, plus CLI builds and the per-user MSI. Use `-Format all|pyinstaller|msi|nuitka|cli|pyinstaller-cli|nuitka-cli` to run selected stages and continue after a failure. Release assets go to the root of `dist/`; build intermediates stay under `dist/.build/`.
 
 - `RQrive.spec` - PyInstaller recipe (QML/themes data, hidden imports, version resource).
 - `RQrive-cli.spec` - console-only PyInstaller recipe without PySide6/QML.
@@ -38,8 +38,9 @@ Files:
 - `cli_entrypoint.py` - frozen console entry point for the CLI-only build.
 - `version_info.txt` - Windows version resource for PyInstaller.
 - `build_pyinstaller.ps1` - PyInstaller build script.
+- `build_msi.ps1` - builds the per-user WiX MSI from the PyInstaller payload and copies the versioned `.msi` to `dist/`.
 - `build_cli.ps1` - prepares `.venv-cli` from CLI runtime and packaging extras, then builds without Qt.
 - `build_nuitka.ps1` - Nuitka build script.
-- `build_linux.sh` and `linux/` - Docker/Podman Linux x86_64 AppImage, PyInstaller, and Nuitka builders.
+- `build_linux.sh` and `linux/` - Docker/Podman Linux x86_64 AppImage, PyInstaller, and Nuitka builders; release archives go to the root of `dist/` and intermediates to `dist/.build/`.
 - `rqrive.ico` - Windows executable icon generated from the app SVG.
 - `generate_ico.py` - renders the app SVG into the multi-resolution Windows ICO.

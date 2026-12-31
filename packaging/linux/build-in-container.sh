@@ -13,8 +13,8 @@ APPDIR="$OUT/.build/AppDir"
 TOOLS="/tmp/rqrive-appimage-tools"
 
 case "$FORMAT" in
-  appimage|pyinstaller|nuitka|all) ;;
-  *) echo "Unknown build format: $FORMAT (choose appimage, pyinstaller, nuitka, or all)" >&2; exit 2 ;;
+  appimage|pyinstaller|nuitka|cli|all) ;;
+  *) echo "Unknown build format: $FORMAT (choose appimage, pyinstaller, nuitka, cli, or all)" >&2; exit 2 ;;
 esac
 case "$NUITKA_MODE" in
   onefile|standalone) ;;
@@ -42,7 +42,7 @@ build_pyinstaller() {
     pyinstaller --noconfirm --clean --distpath "$PYINSTALLER_OUT" \
     --workpath "$PYINSTALLER_WORK" packaging/RQrive.spec
   local app="$(version)"
-  tar -C "$PYINSTALLER_OUT" -czf "$OUT/RQrive-pyinstaller-${app}-linux-x86_64.tar.gz" RQrive
+  tar -C "$PYINSTALLER_OUT" -czf "$OUT/RQrive-${app}-linux-x86_64-pyinstaller-portable.tar.gz" RQrive
 }
 
 build_appimage() {
@@ -115,39 +115,46 @@ build_nuitka() {
   local app="$(version)"
   if [[ "$NUITKA_MODE" == standalone ]]; then
     tar -C "$NUITKA_OUT" -czf \
-      "$OUT/RQrive-nuitka-standalone-${app}-linux-x86_64.tar.gz" RQrive.dist
+      "$OUT/RQrive-${app}-linux-x86_64-nuitka-standalone.tar.gz" entrypoint.dist
   else
     mkdir -p "$OUT/.build/nuitka-onefile"
     cp "$NUITKA_OUT/RQrive" "$OUT/.build/nuitka-onefile/RQrive"
     tar -C "$OUT/.build/nuitka-onefile" -czf \
-      "$OUT/RQrive-nuitka-onefile-${app}-linux-x86_64.tar.gz" RQrive
+      "$OUT/RQrive-${app}-linux-x86_64-nuitka-onefile.tar.gz" RQrive
   fi
 }
 
 build_cli() {
   local app="$(version)"
+  local cli_pyi="$OUT/.build/cli-pyinstaller"
+  local cli_pyi_work="$OUT/.build/cli-pyinstaller-work"
+  local cli_nuitka="$OUT/.build/cli-nuitka"
   export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-linux-cli"
   uv sync --locked --python 3.14 --no-default-groups --extra pyinstaller-build
-  uv run --no-sync pyinstaller --noconfirm --clean --onefile \
-    --name RQrive-cli packaging/RQrive-cli.spec
-  mkdir -p "$OUT/cli"
-  cp dist/RQrive-cli "$OUT/cli/RQrive-cli"
-  tar -C "$OUT/cli" -czf "$OUT/RQrive-cli-${app}-linux-x86_64-pyinstaller-onefile.tar.gz" RQrive-cli
+  # The spec controls one-file/onedir mode and output name; PyInstaller rejects
+  # those makespec options when a spec file is supplied.
+  rm -rf "$cli_pyi" "$cli_pyi_work"
+  env -u RQRIVE_ONEDIR uv run --no-sync pyinstaller --noconfirm --clean \
+    --distpath "$cli_pyi" --workpath "$cli_pyi_work" \
+    packaging/RQrive-cli.spec
+  tar -C "$cli_pyi" -czf \
+    "$OUT/RQrive-cli-${app}-linux-x86_64-pyinstaller-onefile.tar.gz" RQrive-cli
 
   export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-linux-cli-nuitka"
   uv sync --locked --python 3.14 --no-default-groups --extra nuitka-build
-  uv run --no-sync python -m nuitka --mode=onefile --windows-console-mode=force \
-    --output-dir="$OUT/cli-nuitka" --output-filename=RQrive-cli \
+  rm -rf "$cli_nuitka"
+  uv run --no-sync python -m nuitka --mode=onefile \
+    --output-dir="$cli_nuitka" --output-filename=RQrive-cli \
     packaging/cli_entrypoint.py
-  mkdir -p "$OUT/cli-nuitka-bin"
-  cp "$OUT/cli-nuitka/RQrive-cli" "$OUT/cli-nuitka-bin/RQrive-cli"
-  tar -C "$OUT/cli-nuitka-bin" -czf "$OUT/RQrive-cli-${app}-linux-x86_64-nuitka-onefile.tar.gz" RQrive-cli
+  tar -C "$cli_nuitka" -czf \
+    "$OUT/RQrive-cli-${app}-linux-x86_64-nuitka-onefile.tar.gz" RQrive-cli
 }
 
 case "$FORMAT" in
   pyinstaller) build_pyinstaller ;;
   appimage) build_appimage ;;
   nuitka) build_nuitka ;;
+  cli) build_cli ;;
   all) build_pyinstaller; build_appimage reuse; build_nuitka; build_cli ;;
 esac
 
