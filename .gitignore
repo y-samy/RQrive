@@ -9,13 +9,10 @@ __pycache__/
 .venv/
 .venv-cli/
 .venv-linux/
+.venv-linux-cli/
+.venv-linux-cli-nuitka/
 env/
 config.json
-.pytest_cache/
-.ruff_cache/
-.mypy_cache/
 *.egg-info/
 .vscode/
 .idea/
-.uv-cache/
-.nuitka-cache/
