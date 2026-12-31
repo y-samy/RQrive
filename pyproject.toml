@@ -16,10 +16,15 @@ dependencies = [
     "requests>=2.32",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 desktop = [
     "pyside6>=6.9.2",
 ]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.optional-dependencies]
 packaging = [
     "nuitka>=2.8",
     "pyinstaller>=6.17",
@@ -30,10 +35,6 @@ pyinstaller-build = [
 nuitka-build = [
     "nuitka>=2.8",
 ]
-dev = [
-    "pytest>=8.0",
-]
-
 [project.scripts]
 rqrive = "RQrive:main"
 rqrive-cli = "RQrive.cli:main"
@@ -43,6 +44,9 @@ packages = ["src/RQrive"]
 
 [tool.uv.sources]
 gpsoauth = { git = "https://github.com/simon-weber/gpsoauth", rev = "master" }
+
+[tool.uv]
+default-groups = ["desktop"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

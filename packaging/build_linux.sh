@@ -67,11 +67,21 @@ if ! command -v "$ENGINE" >/dev/null 2>&1; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="rqrive-linux-builder:ubuntu22.04"
+IMAGE_ID_FILE="$(mktemp)"
+IMAGE_ID=""
+
+cleanup() {
+  if [[ -n "$IMAGE_ID" ]]; then
+    "$ENGINE" rmi "$IMAGE_ID" >/dev/null 2>&1 || true
+  fi
+  rm -f "$IMAGE_ID_FILE"
+}
+trap cleanup EXIT
 
 "$ENGINE" build --pull --platform linux/amd64 \
   --file "$ROOT/packaging/linux/Containerfile" \
-  --tag "$IMAGE" "$ROOT/packaging/linux"
+  --iidfile "$IMAGE_ID_FILE" "$ROOT/packaging/linux"
+IMAGE_ID="$(cat "$IMAGE_ID_FILE")"
 
 RUN_ARGS=(run --rm --platform linux/amd64)
 if [[ "$ENGINE" == podman ]]; then
@@ -84,4 +94,4 @@ RUN_ARGS+=(--user "$(id -u):$(id -g)")
   --env XDG_CACHE_HOME=/tmp/rqrive-home/.cache \
   --volume "$ROOT:/workspace" \
   --workdir /workspace \
-  "$IMAGE" "$FORMAT" "$NUITKA_MODE"
+  "$IMAGE_ID" "$FORMAT" "$NUITKA_MODE"

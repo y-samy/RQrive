@@ -26,7 +26,7 @@ For the full desktop app and GUI packaging tools, install the desktop and
 packaging extras:
 
 ```powershell
-uv sync --extra desktop --extra packaging --extra dev
+uv sync --group desktop --group dev --extra packaging
 ```
 
 ## Linux x86_64 builds
@@ -176,7 +176,7 @@ Key flags:
 
 - Source icon for the app and executable: `src/RQrive/ui/qml/assets/icons/app.svg`.
 - Regenerate the multi-resolution Windows icon with
-  `uv run --extra desktop python packaging/generate_ico.py`. The PyInstaller
+  `uv run --group desktop python packaging/generate_ico.py`. The PyInstaller
   spec and Nuitka script use `packaging/rqrive.ico`.
 - PyInstaller version info: `packaging/version_info.txt` (update versions there
   and in `pyproject.toml` / `src/RQrive/__init__.py` together).

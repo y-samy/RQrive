@@ -122,7 +122,7 @@ credential backend, and deduplication options.
 
 ```sh
 # From the repository root (Windows, Linux, or macOS)
-uv sync --extra desktop --extra dev
+uv sync --group dev
 uv run rqrive
 ```
 

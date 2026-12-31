@@ -73,7 +73,7 @@ if sys.platform == "linux":
     qt_plugin_dir = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))
     qt_platform_dir = qt_plugin_dir / "platforms"
     wayland_plugin_count = 0
-    for plugin_name in ("libqwayland-egl.so", "libqwayland-generic.so"):
+    for plugin_name in ("libqwayland.so", "libqwayland-egl.so", "libqwayland-generic.so"):
         plugin_path = qt_platform_dir / plugin_name
         if plugin_path.is_file():
             binaries.append((str(plugin_path), "PySide6/Qt/plugins/platforms"))

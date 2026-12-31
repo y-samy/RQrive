@@ -24,7 +24,7 @@ esac
 mkdir -p "$OUT" "$HOME"
 export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-linux"
 export UV_CACHE_DIR="/tmp/rqrive-uv-cache"
-uv python install 3.14
+# Python is installed in the Containerfile at a stable path and reused by the mounted venv.
 
 version() {
   uv run --no-sync python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])'
@@ -32,13 +32,13 @@ version() {
 
 sync_packager() {
   local extra="$1"
-  uv sync --locked --python 3.14 --no-default-groups --extra desktop --extra "$extra"
+  uv sync --locked --python 3.14 --no-default-groups --group desktop --extra "$extra"
 }
 
 build_pyinstaller() {
   sync_packager pyinstaller-build
   rm -rf "$PYINSTALLER_OUT" "$PYINSTALLER_WORK"
-  RQRIVE_ONEDIR=1 uv run --no-sync --extra desktop --extra pyinstaller-build \
+  RQRIVE_ONEDIR=1 uv run --no-sync --group desktop --extra pyinstaller-build \
     pyinstaller --noconfirm --clean --distpath "$PYINSTALLER_OUT" \
     --workpath "$PYINSTALLER_WORK" packaging/RQrive.spec
   local app="$(version)"
@@ -101,7 +101,7 @@ DESKTOP
 build_nuitka() {
   sync_packager nuitka-build
   rm -rf "$NUITKA_OUT"
-  uv run --no-sync --extra desktop --extra nuitka-build python -m nuitka \
+  uv run --no-sync --group desktop --extra nuitka-build python -m nuitka \
     --mode="$NUITKA_MODE" \
     --enable-plugins=pyside6 \
     --include-package=RQrive \
