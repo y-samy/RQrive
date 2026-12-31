@@ -18,9 +18,9 @@ Usage: bash packaging/build_linux.sh [options]
 Formats:
   appimage     PyInstaller onedir bundle wrapped as an AppImage (GUI only)
   pyinstaller  PyInstaller onedir tar.gz bundle
-  nuitka       Nuitka onefile or standalone tar.gz bundle
-  cli          PyInstaller and Nuitka CLI onefile release archives
-  all          GUI formats plus PyInstaller and Nuitka CLI release archives
+  nuitka       Nuitka onefile executable or standalone tar.gz bundle
+  cli          PyInstaller and Nuitka CLI onefile executables
+  all          GUI formats plus PyInstaller and Nuitka CLI executables
 USAGE
 }
 

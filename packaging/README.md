@@ -41,6 +41,6 @@ Files:
 - `build_msi.ps1` - builds the per-user WiX MSI from the PyInstaller payload and copies the versioned `.msi` to `dist/`.
 - `build_cli.ps1` - prepares `.venv-cli` from CLI runtime and packaging extras, then builds without Qt.
 - `build_nuitka.ps1` - Nuitka build script.
-- `build_linux.sh` and `linux/` - Docker/Podman Linux x86_64 AppImage, PyInstaller, and Nuitka builders; release archives go to the root of `dist/` and intermediates to `dist/.build/`.
+- `build_linux.sh` and `linux/` - Docker/Podman Linux x86_64 AppImage, PyInstaller, and Nuitka builders; release executables and archives go to the root of `dist/` and intermediates to `dist/.build/`.
 - `rqrive.ico` - Windows executable icon generated from the app SVG.
 - `generate_ico.py` - renders the app SVG into the multi-resolution Windows ICO.

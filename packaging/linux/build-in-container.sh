@@ -96,6 +96,7 @@ DESKTOP
     echo "linuxdeploy did not create the expected AppImage: $artifact" >&2
     exit 1
   fi
+  chmod 755 "$artifact"
 }
 
 build_nuitka() {
@@ -117,10 +118,9 @@ build_nuitka() {
     tar -C "$NUITKA_OUT" -czf \
       "$OUT/RQrive-${app}-linux-x86_64-nuitka-standalone.tar.gz" entrypoint.dist
   else
-    mkdir -p "$OUT/.build/nuitka-onefile"
-    cp "$NUITKA_OUT/RQrive" "$OUT/.build/nuitka-onefile/RQrive"
-    tar -C "$OUT/.build/nuitka-onefile" -czf \
-      "$OUT/RQrive-${app}-linux-x86_64-nuitka-onefile.tar.gz" RQrive
+    local artifact="$OUT/RQrive-${app}-linux-x86_64-nuitka-onefile"
+    cp "$NUITKA_OUT/RQrive" "$artifact"
+    chmod 755 "$artifact"
   fi
 }
 
@@ -137,8 +137,9 @@ build_cli() {
   env -u RQRIVE_ONEDIR uv run --no-sync pyinstaller --noconfirm --clean \
     --distpath "$cli_pyi" --workpath "$cli_pyi_work" \
     packaging/RQrive-cli.spec
-  tar -C "$cli_pyi" -czf \
-    "$OUT/RQrive-cli-${app}-linux-x86_64-pyinstaller-onefile.tar.gz" RQrive-cli
+  local pyi_artifact="$OUT/RQrive-cli-${app}-linux-x86_64-pyinstaller-onefile"
+  cp "$cli_pyi/RQrive-cli" "$pyi_artifact"
+  chmod 755 "$pyi_artifact"
 
   export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-linux-cli-nuitka"
   uv sync --locked --python 3.14 --no-default-groups --extra nuitka-build
@@ -146,8 +147,9 @@ build_cli() {
   uv run --no-sync python -m nuitka --mode=onefile \
     --output-dir="$cli_nuitka" --output-filename=RQrive-cli \
     packaging/cli_entrypoint.py
-  tar -C "$cli_nuitka" -czf \
-    "$OUT/RQrive-cli-${app}-linux-x86_64-nuitka-onefile.tar.gz" RQrive-cli
+  local nuitka_artifact="$OUT/RQrive-cli-${app}-linux-x86_64-nuitka-onefile"
+  cp "$cli_nuitka/RQrive-cli" "$nuitka_artifact"
+  chmod 755 "$nuitka_artifact"
 }
 
 case "$FORMAT" in

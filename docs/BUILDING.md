@@ -82,11 +82,15 @@ monolithic `all` build. Intermediate files live under `dist/.build/`.
 ```sh
 bash packaging/build_linux.sh                         # All GUI and CLI releases
 bash packaging/build_linux.sh --format pyinstaller   # PyInstaller tar.gz
-bash packaging/build_linux.sh --format nuitka        # Nuitka one-file tar.gz
+bash packaging/build_linux.sh --format nuitka        # Nuitka one-file executable
 bash packaging/build_linux.sh --format nuitka --nuitka-mode standalone
-bash packaging/build_linux.sh --format cli            # CLI PyInstaller and Nuitka archives
+bash packaging/build_linux.sh --format cli            # CLI PyInstaller and Nuitka executables
 bash packaging/build_linux.sh --format all
 ```
+
+The AppImage and onefile executables are placed directly in `dist/` with
+executable permissions. Portable PyInstaller and Nuitka standalone bundles are
+tar.gz archives.
 
 The AppImage wraps the PyInstaller onedir bundle. The bundle includes Qt's XCB
 and Wayland platform plugins, so Qt can use native Wayland or X11/XWayland in

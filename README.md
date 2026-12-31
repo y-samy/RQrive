@@ -349,7 +349,7 @@ Both recipes are under `packaging/`:
 
 Linux x86_64 container builds (Docker or Podman) are documented in
 [docs/BUILDING.md](docs/BUILDING.md); run `bash packaging/build_linux.sh` for
-an AppImage, or pass `--format nuitka`, `pyinstaller`, or `all`.
+all formats, or pass `--format appimage`, `pyinstaller`, `nuitka`, `cli`, or `all`.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for bundling details, QML/QtWebEngine
 pitfalls, icon/version resources, and troubleshooting. Edge-case behavior
