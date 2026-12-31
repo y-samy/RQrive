@@ -560,7 +560,7 @@ Item {
                 }
             }
 
-            // ----------------------------------------------------- Google Files
+            // -------------------------------- Google Workspace File Export Formats
             AppCard {
                 Layout.fillWidth: true
                 implicitHeight: googleFilesColumn.implicitHeight + 32
@@ -580,7 +580,7 @@ Item {
                             size: 18
                             color: Theme.colors.mutedForeground
                         }
-                        SectionLabel { text: "Google Files" }
+                        SectionLabel { text: "Google Workspace File Export Formats" }
                         Item { Layout.fillWidth: true }
                     }
 
@@ -645,15 +645,25 @@ Item {
                         color: Theme.colors.border
                     }
 
+                    Text {
+                        visible: Settings.gdocsExportFormat !== "skip"
+                        text: "Google Docs - Screenshot to PDF Fallback"
+                        color: Theme.colors.foreground
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.typography.xs
+                        font.weight: Theme.typography.weightSemibold
+                    }
+
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
+                        visible: Settings.gdocsExportFormat !== "skip"
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             spacing: 3
-                            FieldLabel { text: "Enable Browser Capability Screenshot Fallback" }
+                            FieldLabel { text: "Enable Browser-Backed Screenshot to PDF Fallback" }
                             FieldHint {
                                 Layout.fillWidth: true
                                 text: "Fallback for read-only Google Docs that block API export. Uses the bundled scrollgdoc.js renderer in QtWebEngine to capture pages into a PDF."
@@ -675,6 +685,7 @@ Item {
                     GridLayout {
                         Layout.fillWidth: true
                         visible: Settings.gdocsScreenshotFallback
+                                 && Settings.gdocsExportFormat !== "skip"
                         columns: 2
                         columnSpacing: 16
                         rowSpacing: 8

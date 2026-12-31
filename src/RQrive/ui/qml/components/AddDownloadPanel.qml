@@ -782,13 +782,13 @@ AppCard {
                 color: Theme.colors.border
             }
 
-            // ---- Google Files sub-section ----
+            // ---- Google Workspace File Export Formats sub-section ----
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
                 Text {
-                    text: "Google Files"
+                    text: "Google Workspace File Export Formats"
                     color: Theme.colors.foreground
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.typography.xs
@@ -847,13 +847,48 @@ AppCard {
                         }
                     }
                 }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: 1
+                color: Theme.colors.border
+                visible: root.gdocsExportFormat !== "skip"
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                visible: root.gdocsExportFormat !== "skip"
+
+                Text {
+                    text: "Google Docs - Screenshot to PDF Fallback"
+                    color: Theme.colors.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.typography.xs
+                    font.weight: Theme.typography.weightSemibold
+                }
 
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
 
-                    OptionLabel { text: "Docs Browser Capability Screenshot Fallback" }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 3
+                        OptionLabel { text: "Enable Browser-Backed Screenshot to PDF Fallback" }
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Fallback for read-only Google Docs that block API export. Uses the bundled scrollgdoc.js renderer in QtWebEngine to capture pages into a PDF."
+                            color: Theme.colors.mutedForeground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.typography.xs
+                            wrapMode: Text.WordWrap
+                        }
+                    }
                     SegmentedControl {
+                        objectName: "addGdocsScreenshotFallbackControl"
                         options: [
                             { value: "off", label: "Off" },
                             { value: "on", label: "On" }
@@ -863,88 +898,122 @@ AppCard {
                             root.gdocsScreenshotFallback = selected === "on"
                         }
                     }
+                }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    visible: root.gdocsScreenshotFallback
+                             && root.gdocsExportFormat !== "skip"
+                    columns: 2
+                    columnSpacing: 16
+                    rowSpacing: 8
 
                     RowLayout {
-                        visible: root.gdocsScreenshotFallback
-                        spacing: 6
-                        OptionLabel { text: "Source quality" }
-                        AppButton {
-                            variant: "outline"
-                            size: "sm"
-                            iconName: "minus"
-                            implicitWidth: 26
-                            enabled: root.gdocsScreenshotDpi > 20
-                            onClicked: root.gdocsScreenshotDpi = Math.max(20, root.gdocsScreenshotDpi - 10)
+                        Layout.fillWidth: true
+                        spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            OptionLabel { text: "Source quality" }
+                            Text {
+                                Layout.fillWidth: true
+                                color: Theme.colors.mutedForeground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.typography.xs
+                                wrapMode: Text.WordWrap
+                                text: {
+                                    var quality = root.gdocsScreenshotDpi
+                                    var comp = root.gdocsScreenshotCompressionQuality
+                                    var mult = (quality / 100.0) * (quality / 100.0)
+                                    var dpi = 150 * quality / 100
+                                    var pixels = (8.5 * dpi) * (11.0 * dpi)
+                                    var q = Math.max(0.01, Math.min(1.0, comp / 100.0))
+                                    var bpp = comp >= 99 ? 0.35 : (0.03 + 0.14 * q * q)
+                                    var mb = (pixels * bpp) / (1024 * 1024)
+                                    var multText = mult < 10 ? mult.toFixed(1) : String(Math.round(mult))
+                                    var sizeText = mb < 1 ? (Math.round(mb * 1024) + " KB") : (mb.toFixed(1) + " MB")
+                                    return quality + "% source quality (" + (quality * 5) + "% browser zoom). ~" + multText + "x pixel area (~" + sizeText + "/page est.)"
+                                }
+                            }
                         }
-                        Text {
-                            Layout.preferredWidth: 34
-                            horizontalAlignment: Text.AlignHCenter
-                            text: root.gdocsScreenshotDpi + "%"
-                            color: Theme.colors.foreground
-                            font.family: Theme.monoFontFamily
-                            font.pixelSize: Theme.typography.xs
-                            font.weight: Theme.typography.weightSemibold
-                        }
-                        AppButton {
-                            variant: "outline"
-                            size: "sm"
-                            iconName: "plus"
-                            implicitWidth: 26
-                            enabled: root.gdocsScreenshotDpi < 200
-                            onClicked: root.gdocsScreenshotDpi = Math.min(200, root.gdocsScreenshotDpi + 10)
-                        }
-                        Text {
-                            color: Theme.colors.mutedForeground
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.typography.xs
-                            text: {
-                                var dpi = 150 * root.gdocsScreenshotDpi / 100
-                                var comp = root.gdocsScreenshotCompressionQuality
-                                var mult = (root.gdocsScreenshotDpi / 100.0) * (root.gdocsScreenshotDpi / 100.0)
-                                var pixels = (8.5 * dpi) * (11.0 * dpi)
-                                var q = Math.max(0.01, Math.min(1.0, comp / 100.0))
-                                var bpp = comp >= 99 ? 0.35 : (0.03 + 0.14 * q * q)
-                                var mb = (pixels * bpp) / (1024 * 1024)
-                                var multText = mult < 10 ? mult.toFixed(1) : String(Math.round(mult))
-                                var sizeText = mb < 1 ? (Math.round(mb * 1024) + " KB") : (mb.toFixed(1) + " MB")
-                                return "~" + multText + "x pixel area (~" + sizeText + "/page)"
+                        RowLayout {
+                            spacing: 6
+                            AppButton {
+                                variant: "outline"
+                                size: "sm"
+                                iconName: "minus"
+                                implicitWidth: 30
+                                enabled: root.gdocsScreenshotDpi > 20
+                                onClicked: root.gdocsScreenshotDpi = Math.max(20, root.gdocsScreenshotDpi - 10)
+                            }
+                            Text {
+                                Layout.preferredWidth: 44
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.gdocsScreenshotDpi + "%"
+                                color: Theme.colors.foreground
+                                font.family: Theme.monoFontFamily
+                                font.pixelSize: Theme.typography.sm
+                                font.weight: Theme.typography.weightSemibold
+                            }
+                            AppButton {
+                                variant: "outline"
+                                size: "sm"
+                                iconName: "plus"
+                                implicitWidth: 30
+                                enabled: root.gdocsScreenshotDpi < 200
+                                onClicked: root.gdocsScreenshotDpi = Math.min(200, root.gdocsScreenshotDpi + 10)
                             }
                         }
                     }
 
                     RowLayout {
-                        visible: root.gdocsScreenshotFallback
-                        spacing: 6
-                        OptionLabel { text: "Compression Quality" }
-                        AppButton {
-                            variant: "outline"
-                            size: "sm"
-                            iconName: "minus"
-                            implicitWidth: 26
-                            enabled: root.gdocsScreenshotCompressionQuality > 1
-                            onClicked: root.gdocsScreenshotCompressionQuality = Math.max(1, root.gdocsScreenshotCompressionQuality - 5)
+                        Layout.fillWidth: true
+                        spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            OptionLabel { text: "Compression Quality" }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Quality percent (100 = lossless PNG, lower = JPEG)."
+                                color: Theme.colors.mutedForeground
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.typography.xs
+                                wrapMode: Text.WordWrap
+                            }
                         }
-                        Text {
-                            Layout.preferredWidth: 36
-                            horizontalAlignment: Text.AlignHCenter
-                            text: root.gdocsScreenshotCompressionQuality + "%"
-                            color: Theme.colors.foreground
-                            font.family: Theme.monoFontFamily
-                            font.pixelSize: Theme.typography.xs
-                            font.weight: Theme.typography.weightSemibold
-                        }
-                        AppButton {
-                            variant: "outline"
-                            size: "sm"
-                            iconName: "plus"
-                            implicitWidth: 26
-                            enabled: root.gdocsScreenshotCompressionQuality < 100
-                            onClicked: root.gdocsScreenshotCompressionQuality = Math.min(100, root.gdocsScreenshotCompressionQuality + 5)
+                        RowLayout {
+                            spacing: 6
+                            AppButton {
+                                variant: "outline"
+                                size: "sm"
+                                iconName: "minus"
+                                implicitWidth: 30
+                                enabled: root.gdocsScreenshotCompressionQuality > 1
+                                onClicked: root.gdocsScreenshotCompressionQuality = Math.max(1, root.gdocsScreenshotCompressionQuality - 5)
+                            }
+                            Text {
+                                Layout.preferredWidth: 44
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.gdocsScreenshotCompressionQuality + "%"
+                                color: Theme.colors.foreground
+                                font.family: Theme.monoFontFamily
+                                font.pixelSize: Theme.typography.sm
+                                font.weight: Theme.typography.weightSemibold
+                            }
+                            AppButton {
+                                variant: "outline"
+                                size: "sm"
+                                iconName: "plus"
+                                implicitWidth: 30
+                                enabled: root.gdocsScreenshotCompressionQuality < 100
+                                onClicked: root.gdocsScreenshotCompressionQuality = Math.min(100, root.gdocsScreenshotCompressionQuality + 5)
+                            }
                         }
                     }
-
-                    Item { Layout.fillWidth: true }
                 }
+
+                Item { Layout.fillWidth: true }
             }
 
             RowLayout {
