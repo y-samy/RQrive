@@ -1,0 +1,21 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <Version Condition="'$(Version)' == ''">1.2.0</Version>
+    <PayloadDir Condition="'$(PayloadDir)' == ''">../../dist/RQrive</PayloadDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Heat" Version="5.0.2" />
+    <HarvestDirectory Include="$(PayloadDir)">
+      <ComponentGroupName>Payload</ComponentGroupName>
+      <DirectoryRefId>INSTALLFOLDER</DirectoryRefId>
+      <SuppressRootDirectory>true</SuppressRootDirectory>
+      <GenerateGuids>true</GenerateGuids>
+      <SuppressCom>true</SuppressCom>
+      <SuppressRegistry>true</SuppressRegistry>
+      <AutogenerateGuids>true</AutogenerateGuids>
+      <KeepEmptyDirectories>false</KeepEmptyDirectories>
+    </HarvestDirectory>
+  </ItemGroup>
+</Project>

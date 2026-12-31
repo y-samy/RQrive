@@ -17,6 +17,7 @@ param(
     [switch]$OneFile,
     [switch]$CliOnly,
     [switch]$Zip,
+    [switch]$AllFormats,
     [switch]$NoClean
 )
 
@@ -24,6 +25,15 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
+$Version = (Select-String -Path (Join-Path $RepoRoot "pyproject.toml") -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+
+if ($AllFormats) {
+    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -Zip -NoClean:$NoClean
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller portable build failed." }
+    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -OneFile -NoClean:$NoClean
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller one-file build failed." }
+    return
+}
 
 if (-not $Python) {
     $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
@@ -66,12 +76,14 @@ if (-not $OneFile) {
     $FolderPath = Join-Path $RepoRoot "dist\$BuildName"
     Write-Host "Build finished: $FolderPath\$BuildName.exe" -ForegroundColor Green
     if ($Zip) {
-        $ZipPath = Join-Path $RepoRoot "dist\$BuildName-1.1.0-windows-x64.zip"
+        $ZipPath = Join-Path $RepoRoot "dist\$BuildName-$Version-windows-x64-pyinstaller-portable.zip"
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $FolderPath -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green
     }
 } else {
     $ExeName = if ($CliOnly) { "RQrive-cli.exe" } else { "RQrive.exe" }
-    Write-Host "Build finished: dist\$ExeName" -ForegroundColor Green
+    $VersionedExe = Join-Path $RepoRoot "dist\$($ExeName -replace '\.exe$', "-$Version-pyinstaller-onefile.exe")"
+    Copy-Item (Join-Path $RepoRoot "dist\$ExeName") $VersionedExe -Force
+    Write-Host "Build finished: $VersionedExe" -ForegroundColor Green
 }

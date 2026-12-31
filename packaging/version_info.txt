@@ -19,12 +19,12 @@ VSVersionInfo(
                     [
                         StringStruct("CompanyName", "RQrive Contributors"),
                         StringStruct("FileDescription", "RQrive Google Drive download manager"),
-                        StringStruct("FileVersion", "1.1.0"),
+                        StringStruct("FileVersion", "1.2.0"),
                         StringStruct("InternalName", "RQrive"),
                         StringStruct("LegalCopyright", "MIT License"),
                         StringStruct("OriginalFilename", "RQrive.exe"),
                         StringStruct("ProductName", "RQrive"),
-                        StringStruct("ProductVersion", "1.1.0"),
+                        StringStruct("ProductVersion", "1.2.0"),
                     ],
                 )
             ]

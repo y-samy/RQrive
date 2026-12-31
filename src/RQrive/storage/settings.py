@@ -92,6 +92,8 @@ def default_settings() -> dict[str, Any]:
         "density": "comfortable",
         "window_geometry": "",
         "window_maximized": False,
+        "confirm_exit_running_downloads": True,
+        "exit_running_download_action": "pause",
     }
 
 
@@ -298,6 +300,26 @@ def validate_settings(raw: Any) -> dict[str, Any]:
         result["window_maximized"] = geometry["maximized"]
     else:
         result["window_maximized"] = defaults["window_maximized"]
+
+    confirm_exit = raw.get(
+        "confirm_exit_running_downloads",
+        defaults["confirm_exit_running_downloads"],
+    )
+    result["confirm_exit_running_downloads"] = (
+        confirm_exit
+        if isinstance(confirm_exit, bool)
+        else defaults["confirm_exit_running_downloads"]
+    )
+
+    exit_action = raw.get(
+        "exit_running_download_action",
+        defaults["exit_running_download_action"],
+    )
+    result["exit_running_download_action"] = (
+        exit_action
+        if exit_action in ("pause", "cancel")
+        else defaults["exit_running_download_action"]
+    )
 
     return result
 

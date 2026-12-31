@@ -223,6 +223,32 @@ def test_settings_controller_window_geometry_roundtrip(tmp_path: Path):
     assert controller.getWindowMaximized() is False
 
 
+def test_settings_controller_exit_confirmation_settings(tmp_path: Path):
+    path = tmp_path / "settings.json"
+    store = SettingsStore(path)
+    controller = SettingsController(store, SimpleNamespace(home=tmp_path))
+
+    changes: list[str] = []
+    controller.confirmExitRunningDownloadsChanged.connect(
+        lambda: changes.append("confirm")
+    )
+    controller.exitRunningDownloadActionChanged.connect(
+        lambda: changes.append("action")
+    )
+
+    assert controller.confirmExitRunningDownloads is True
+    assert controller.exitRunningDownloadAction == "pause"
+    controller.setConfirmExitRunningDownloads(False)
+    controller.setExitRunningDownloadAction("cancel")
+    assert controller.confirmExitRunningDownloads is False
+    assert controller.exitRunningDownloadAction == "cancel"
+    assert changes == ["confirm", "action"]
+
+    reloaded = SettingsStore(path)
+    assert reloaded.get("confirm_exit_running_downloads") is False
+    assert reloaded.get("exit_running_download_action") == "cancel"
+
+
 def test_settings_controller_reset_all_settings(tmp_path: Path):
     from RQrive.storage.settings import default_settings
 
@@ -237,6 +263,8 @@ def test_settings_controller_reset_all_settings(tmp_path: Path):
     controller.setFileDedupMode("hardlink")
     controller.setFolderDedupMode("shortcut")
     controller.setSplitDownloadsPage(True)
+    controller.setConfirmExitRunningDownloads(False)
+    controller.setExitRunningDownloadAction("cancel")
 
     changed: list[str] = []
     controller.concurrencyChanged.connect(lambda _v: changed.append("concurrency"))
@@ -248,6 +276,12 @@ def test_settings_controller_reset_all_settings(tmp_path: Path):
     controller.fileDedupModeChanged.connect(lambda: changed.append("file_dedup"))
     controller.folderDedupModeChanged.connect(lambda: changed.append("folder_dedup"))
     controller.splitDownloadsPageChanged.connect(lambda: changed.append("split"))
+    controller.confirmExitRunningDownloadsChanged.connect(
+        lambda: changed.append("confirm_exit")
+    )
+    controller.exitRunningDownloadActionChanged.connect(
+        lambda: changed.append("exit_action")
+    )
 
     assert controller.resetAllSettings() is True
     defaults = default_settings()
@@ -258,6 +292,12 @@ def test_settings_controller_reset_all_settings(tmp_path: Path):
     assert controller.fileDedupMode == defaults["file_dedup_mode"]
     assert controller.folderDedupMode == defaults["folder_dedup_mode"]
     assert controller.splitDownloadsPage == defaults["split_downloads_page"]
+    assert controller.confirmExitRunningDownloads == defaults[
+        "confirm_exit_running_downloads"
+    ]
+    assert controller.exitRunningDownloadAction == defaults[
+        "exit_running_download_action"
+    ]
     assert set(changed) == {
         "concurrency",
         "collision",
@@ -266,6 +306,8 @@ def test_settings_controller_reset_all_settings(tmp_path: Path):
         "file_dedup",
         "folder_dedup",
         "split",
+        "confirm_exit",
+        "exit_action",
     }
 
 

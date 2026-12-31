@@ -26,6 +26,7 @@ param(
     [switch]$OneFile,
     [switch]$CliOnly,
     [switch]$Zip,
+    [switch]$AllFormats,
     [switch]$Jobs,
     [int]$JobCount = 0
 )
@@ -34,6 +35,15 @@ $ErrorActionPreference = "Stop"
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
+$Version = (Select-String -Path (Join-Path $RepoRoot "pyproject.toml") -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+
+if ($AllFormats) {
+    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -Zip -Jobs:$Jobs -JobCount $JobCount
+    if ($LASTEXITCODE -ne 0) { throw "Nuitka standalone build failed." }
+    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -OneFile -Jobs:$Jobs -JobCount $JobCount
+    if ($LASTEXITCODE -ne 0) { throw "Nuitka one-file build failed." }
+    return
+}
 
 if (-not $Python) {
     $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
@@ -61,8 +71,8 @@ $NuitkaArgs = @(
     $(if ($CliOnly) { "--windows-console-mode=force" } else { "--windows-console-mode=disable" }),
     "--company-name=RQrive Contributors",
     "--product-name=RQrive",
-    "--file-version=1.1.0.0",
-    "--product-version=1.1.0.0",
+    "--file-version=$($Version).0",
+    "--product-version=$($Version).0",
     "--file-description=RQrive Google Drive download manager",
     "--copyright=MIT License",
     "--assume-yes-for-downloads",
@@ -121,7 +131,8 @@ Write-Host "Build finished under dist-nuitka (executable name: $ExeName)" -Foreg
 if ($Zip -and -not $OneFile) {
     $DistFolder = Get-ChildItem -Path $OutputDir -Directory | Where-Object { $_.Name -like "*.dist" } | Select-Object -First 1
     if ($DistFolder) {
-        $ZipName = if ($CliOnly) { "RQrive-cli-1.1.0-windows-x64.zip" } else { "RQrive-1.1.0-windows-x64.zip" }
+        $Name = if ($CliOnly) { "RQrive-cli" } else { "RQrive" }
+        $ZipName = "$Name-$Version-windows-x64-nuitka-portable.zip"
         $ZipPath = Join-Path $OutputDir $ZipName
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $DistFolder.FullName -DestinationPath $ZipPath -CompressionLevel Optimal
@@ -129,4 +140,9 @@ if ($Zip -and -not $OneFile) {
     } else {
         Write-Warning "No standalone .dist folder found under $OutputDir to zip."
     }
+}
+if ($OneFile) {
+    $VersionedExe = Join-Path $OutputDir ($ExeName -replace '\.exe$', "-$Version-nuitka-onefile.exe")
+    Copy-Item (Join-Path $OutputDir $ExeName) $VersionedExe -Force
+    Write-Host "Versioned executable: $VersionedExe" -ForegroundColor Green
 }

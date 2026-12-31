@@ -262,6 +262,11 @@ class DownloadsController(QObject):
         self._manager.set_concurrency(int(settings.get("concurrency", 3)))
         self._model.countChanged.connect(self._on_count_changed)
         self._model.set_jobs(self._manager.snapshots())
+        self._recovery_file = settings.path.parent / "downloads-recovery.json"
+        recovered = self._manager.restore_jobs(self._recovery_file)
+        for snapshot in recovered:
+            self._model.upsert(snapshot, prepend_if_new=True)
+        self._save_recovery()
 
     # ------------------------------------------------------------- properties
     @property
@@ -356,6 +361,8 @@ class DownloadsController(QObject):
         if not isinstance(event, dict):
             return
         kind = event.get("type")
+        if kind in ("job_added", "job_updated", "job_removed"):
+            self._save_recovery()
         if kind == "job_added":
             snapshot = event.get("job")
             if isinstance(snapshot, dict):
@@ -388,6 +395,16 @@ class DownloadsController(QObject):
             self.jobsChanged.emit()
             if job_id:
                 self.jobRemoved.emit(job_id)
+
+    def _save_recovery(self) -> None:
+        try:
+            self._recovery_file.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self._recovery_file.with_suffix(".tmp")
+            temporary.write_text(json.dumps(self._manager.export_recoverable()), encoding="utf-8")
+            temporary.replace(self._recovery_file)
+        except (OSError, TypeError, ValueError):
+            if self._manager.export_recoverable():
+                logging.getLogger(__name__).exception("Could not save download recovery state")
 
     def _on_count_changed(self) -> None:
         new_counts = self._model.counts()
@@ -949,6 +966,18 @@ class DownloadsController(QObject):
             1 for job_id in _job_id_list(job_ids) if self._manager.cancel(job_id)
         )
 
+    @Slot(result=int)
+    def pauseAll(self) -> int:
+        count = sum(1 for job in self._manager.snapshots() if self._manager.pause(str(job.get("id", ""))))
+        self._save_recovery()
+        return count
+
+    @Slot(result=int)
+    def cancelAll(self) -> int:
+        count = sum(1 for job in self._manager.snapshots() if self._manager.cancel(str(job.get("id", ""))))
+        self._save_recovery()
+        return count
+
     @Slot("QVariantList", result=int)
     def clearFinishedSelected(self, job_ids: Any) -> int:
         """Remove finished (completed, failed, canceled) jobs from a selection."""
@@ -1046,6 +1075,8 @@ class SettingsController(QObject):
     gdocsScreenshotCompressionChanged = Signal()
     splitDownloadsPageChanged = Signal()
     settingsImported = Signal()
+    confirmExitRunningDownloadsChanged = Signal()
+    exitRunningDownloadActionChanged = Signal()
 
     def __init__(
         self, settings: SettingsStore, paths: Any, parent: QObject | None = None
@@ -1059,6 +1090,29 @@ class SettingsController(QObject):
     def webProfilesDir(self) -> str:
         """Root of the persistent per-account Qt WebEngine profile storage."""
         return str(self._paths.web_profiles_dir)
+
+    @Property(bool, notify=confirmExitRunningDownloadsChanged)
+    def confirmExitRunningDownloads(self) -> bool:
+        return bool(self._settings.get("confirm_exit_running_downloads", True))
+
+    @Slot(bool)
+    def setConfirmExitRunningDownloads(self, value: bool) -> None:
+        old = self.confirmExitRunningDownloads
+        self._settings.set("confirm_exit_running_downloads", bool(value))
+        if old != bool(value):
+            self.confirmExitRunningDownloadsChanged.emit()
+
+    @Property(str, notify=exitRunningDownloadActionChanged)
+    def exitRunningDownloadAction(self) -> str:
+        value = str(self._settings.get("exit_running_download_action", "pause"))
+        return value if value in ("pause", "cancel") else "pause"
+
+    @Slot(str)
+    def setExitRunningDownloadAction(self, value: str) -> None:
+        if value in ("pause", "cancel"):
+            if value != self.exitRunningDownloadAction:
+                self._settings.set("exit_running_download_action", value)
+                self.exitRunningDownloadActionChanged.emit()
 
     @staticmethod
     def _format_list(value: Any) -> list[str]:
@@ -1499,6 +1553,8 @@ class SettingsController(QObject):
         old_sc_dpi = self.gdocsScreenshotDpi
         old_sc_comp = self.gdocsScreenshotCompressionQuality
         old_split = self.splitDownloadsPage
+        old_confirm_exit = self.confirmExitRunningDownloads
+        old_exit_action = self.exitRunningDownloadAction
 
         updates = {
             "download_dir": defaults["download_dir"],
@@ -1523,6 +1579,10 @@ class SettingsController(QObject):
             "theme_id": defaults["theme_id"],
             "theme_mode": defaults["theme_mode"],
             "density": defaults["density"],
+            "confirm_exit_running_downloads": defaults[
+                "confirm_exit_running_downloads"
+            ],
+            "exit_running_download_action": defaults["exit_running_download_action"],
         }
         self._settings.update(updates)
 
@@ -1560,6 +1620,10 @@ class SettingsController(QObject):
             self.gdocsScreenshotCompressionChanged.emit()
         if self.splitDownloadsPage != old_split:
             self.splitDownloadsPageChanged.emit()
+        if self.confirmExitRunningDownloads != old_confirm_exit:
+            self.confirmExitRunningDownloadsChanged.emit()
+        if self.exitRunningDownloadAction != old_exit_action:
+            self.exitRunningDownloadActionChanged.emit()
         return True
 
     @Slot(str, result=bool)

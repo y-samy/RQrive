@@ -306,6 +306,9 @@ Additional documentation: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 Both recipes are under `packaging/`:
 
 ```powershell
+# Build versioned portable ZIPs and one-file executables with both backends
+.\packaging\build_windows.ps1
+
 # PyInstaller - portable folder by default (or -OneFile for one exe)
 .\packaging\build_pyinstaller.ps1
 .\packaging\build_pyinstaller.ps1 -Zip

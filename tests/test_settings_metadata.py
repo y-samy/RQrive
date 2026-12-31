@@ -174,6 +174,23 @@ def test_validate_settings_defaults_and_clamping():
     assert validate_settings({"window_geometry": {"x": 0, "width": 0}})["window_geometry"] == ""
     assert validate_settings({"window_geometry": "bad"})["window_geometry"] == "bad"
 
+    # Exit confirmation settings must survive validation round-trips so the
+    # Settings page checkbox and the exit dialog can change them.
+    assert defaults["confirm_exit_running_downloads"] is True
+    assert defaults["exit_running_download_action"] == "pause"
+    assert validate_settings(
+        {"confirm_exit_running_downloads": False}
+    )["confirm_exit_running_downloads"] is False
+    assert validate_settings(
+        {"confirm_exit_running_downloads": "no"}
+    )["confirm_exit_running_downloads"] is True
+    assert validate_settings(
+        {"exit_running_download_action": "cancel"}
+    )["exit_running_download_action"] == "cancel"
+    assert validate_settings(
+        {"exit_running_download_action": "bogus"}
+    )["exit_running_download_action"] == "pause"
+
 
 def test_settings_store_persists_between_instances(tmp_path: Path):
     path = tmp_path / "settings.json"

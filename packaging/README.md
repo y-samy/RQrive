@@ -26,6 +26,8 @@ Quick reference:
 
 Files:
 
+- `build_windows.ps1` - builds portable ZIP and one-file formats with both PyInstaller and Nuitka.
+
 - `RQrive.spec` - PyInstaller recipe (QML/themes data, hidden imports, version resource).
 - `RQrive-cli.spec` - console-only PyInstaller recipe without PySide6/QML.
 - `entrypoint.py` - shared frozen entry point that keeps package context.

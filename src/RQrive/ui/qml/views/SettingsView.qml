@@ -182,6 +182,55 @@ Item {
                         Layout.fillWidth: true
                         spacing: 6
 
+                        Item {
+                            Layout.fillWidth: true
+                            implicitHeight: 28
+                            property bool checked: Settings.confirmExitRunningDownloads
+                            RowLayout {
+                                anchors.fill: parent
+                                spacing: 9
+                                Rectangle {
+                                    width: 20; height: 20; radius: Theme.radii.sm
+                                    color: parent.parent.checked ? Theme.colors.primary : Theme.colors.background
+                                    border.color: parent.parent.checked ? Theme.colors.primary : Theme.colors.border
+                                    border.width: 1
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "✓"
+                                        visible: parent.parent.parent.checked
+                                        color: Theme.colors.primaryForeground
+                                        font.pixelSize: 14
+                                    }
+                                }
+                                Text {
+                                    text: "Confirm when exiting while downloads are running"
+                                    color: Theme.colors.foreground
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.typography.sm
+                                }
+                                Item { Layout.fillWidth: true }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Settings.setConfirmExitRunningDownloads(!parent.checked)
+                            }
+                        }
+                        ColumnLayout {
+                            visible: !Settings.confirmExitRunningDownloads
+                            spacing: 2
+                            RadioButton {
+                                text: "Pause running downloads on exit"
+                                checked: Settings.exitRunningDownloadAction === "pause"
+                                onClicked: Settings.setExitRunningDownloadAction("pause")
+                            }
+                            RadioButton {
+                                text: "Cancel running downloads on exit"
+                                checked: Settings.exitRunningDownloadAction === "cancel"
+                                onClicked: Settings.setExitRunningDownloadAction("cancel")
+                            }
+                        }
+
                         FieldLabel { text: "Download folder" }
                         FieldHint {
                             Layout.fillWidth: true

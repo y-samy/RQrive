@@ -20,6 +20,7 @@ them into model updates on the UI thread.
 from __future__ import annotations
 
 import inspect
+import json
 import logging
 import os
 import random
@@ -353,6 +354,7 @@ class DownloadManager:
         gdocs_screenshot_dpi: int | None = None,
         gdocs_screenshot_compression_quality: int | None = None,
         selected_paths: list[str] | None = None,
+        start_paused: bool = False,
     ) -> dict[str, Any]:
         """Queue a new download job; returns its initial snapshot."""
         parsed = target if target is not None else parse_drive_input(source_input)
@@ -429,13 +431,67 @@ class DownloadManager:
                 ],
                 selected_paths=selection,
                 created_at=self._wall_clock(),
+                status=JobStatus.PAUSED if start_paused else JobStatus.QUEUED,
             )
             self._jobs[job_id] = job
-            self._queued.append(job_id)
+            if not start_paused:
+                self._queued.append(job_id)
             snapshot = job.to_snapshot()
             self._emit({"type": "job_added", "job": snapshot})
-            self._pump_locked()
+            if not start_paused:
+                self._pump_locked()
             return snapshot
+
+    def restore_jobs(self, path: str | os.PathLike[str]) -> list[dict[str, Any]]:
+        """Restore persisted job inputs as paused jobs; resolution happens on resume."""
+        state_path = Path(path)
+        try:
+            records = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return []
+        restored = []
+        if not isinstance(records, list):
+            return restored
+        for record in records:
+            if not isinstance(record, dict):
+                continue
+            try:
+                snap = self.add_job(
+                    str(record.get("sourceInput", "")),
+                    account_id=str(record.get("accountId", "")),
+                    account_email=str(record.get("accountEmail", "")),
+                    destination=str(record.get("destination", "")),
+                    collision_policy=str(record.get("collisionPolicy", "rename")),
+                    drive_folder_shortcut_mode=record.get("driveFolderShortcutMode"),
+                    drive_file_shortcut_mode=record.get("driveFileShortcutMode"),
+                    url_shortcut_formats=record.get("urlShortcutFormats"),
+                    file_dedup_mode=record.get("fileDedupMode"),
+                    file_dedup_shortcut_kind=record.get("fileDedupShortcutKind"),
+                    folder_dedup_mode=record.get("folderDedupMode"),
+                    folder_dedup_shortcut_kind=record.get("folderDedupShortcutKind"),
+                    gdocs_export_format=record.get("gdocsExportFormat"),
+                    gsheets_export_format=record.get("gsheetsExportFormat"),
+                    gslides_export_format=record.get("gslidesExportFormat"),
+                    gdocs_screenshot_fallback=record.get("gdocsScreenshotFallback"),
+                    gdocs_screenshot_dpi=record.get("gdocsScreenshotDpi"),
+                    gdocs_screenshot_compression_quality=record.get("gdocsScreenshotCompressionQuality"),
+                    selected_paths=record.get("selectedPaths") if record.get("hasSelection") else None,
+                    start_paused=True,
+                )
+                restored.append(snap)
+            except Exception as exc:
+                failed = dict(record)
+                failed.update(status="failed", error=f"Could not restore queued download: {exc}")
+                restored.append(failed)
+        return restored
+
+    def export_recoverable(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                job.to_snapshot() for job in self._jobs.values()
+                if job.status in (JobStatus.PAUSED, JobStatus.QUEUED, JobStatus.RESOLVING, JobStatus.DOWNLOADING)
+                and not job.cancel_requested
+            ]
 
     def pause(self, job_id: str) -> bool:
         with self._lock:
@@ -963,7 +1019,12 @@ class DownloadManager:
             for job_id in list(self._running):
                 job = self._jobs.get(job_id)
                 if job is not None:
-                    job.cancel_requested = True
+                    job.pause_requested = True
+                    for item in job.items:
+                        if item.status == ITEM_DOWNLOADING:
+                            item.pause_requested = True
+                        elif item.status == ITEM_PENDING:
+                            item.status = ITEM_PAUSED
         self._executor.shutdown(wait=wait, cancel_futures=True)
 
     def wait_for_idle(self, timeout: float = 15.0) -> bool:

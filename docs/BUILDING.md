@@ -10,6 +10,10 @@ Two recipes are provided:
 | Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist-nuitka\` (default); add `-Zip` for a versioned Windows x64 archive; `-OneFile` -> single exe |
 | CLI-only | `packaging/build_cli.ps1` | Prepares `.venv-cli` without PySide6 and builds `RQrive-cli` with PyInstaller (default) or Nuitka |
 
+Use `packaging/build_windows.ps1` to build portable ZIP and one-file outputs
+with both PyInstaller and Nuitka. Artifact names include version, Windows x64,
+backend, and format.
+
 Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 `pyproject.toml`:
 
@@ -28,6 +32,22 @@ packaging extras:
 ```powershell
 uv sync --group desktop --group dev --extra packaging
 ```
+
+### Windows system prerequisites
+
+- **MSI installer:** install the .NET SDK so `dotnet build` can restore the
+  WiX Toolset SDK from NuGet and build `packaging/windows-installer/RQrive.wixproj`.
+  The project pins WiX SDK 5.0.2. WiX is only needed on the build machine; the
+  resulting installer is per-user and installs under the user's LocalAppData
+  Programs directory. The separate WiX CLI can also be installed with winget
+  (`winget install --id WiXToolset.WiXCLI --exact`), but the current project
+  invokes the SDK through `dotnet build`.
+- **Nuitka compiler:** Nuitka needs a C compiler. On Windows, use Visual Studio
+  Build Tools with the **Desktop development with C++** workload and build from
+  an x64 Native Tools command prompt to use MSVC. Alternatively, Nuitka can
+  download and use MinGW-w64 through the script's
+  `--assume-yes-for-downloads` option; MSVC is not mandatory in that mode.
+- **PyInstaller:** no C compiler is required for the normal frozen build.
 
 ## Linux x86_64 builds
 

@@ -152,7 +152,100 @@ ApplicationWindow {
         if (!wasMaximized)
             geometrySaveTimer.restart()
     }
-    onClosing: saveWindowGeometry()
+    onClosing: function(close) {
+        saveWindowGeometry()
+        if (quitBypass || Downloads.activeCount === 0)
+            return
+        if (!Settings.confirmExitRunningDownloads) {
+            if (Settings.exitRunningDownloadAction === "cancel") Downloads.cancelAll()
+            else Downloads.pauseAll()
+            return
+        }
+        close.accepted = false
+        quitDialog.open()
+    }
+    property bool quitBypass: false
+
+    Dialog {
+        id: quitDialog
+        title: "Downloads are still active"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.NoButton
+        padding: 20
+        width: 520
+        closePolicy: Popup.NoAutoClose
+        background: Rectangle {
+            color: Theme.colors.popover
+            border.color: Theme.colors.border
+            radius: Theme.radii.lg
+        }
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: "Pause or cancel active downloads before exiting?"
+                color: Theme.colors.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.typography.body
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 9
+                property bool checked: !Settings.confirmExitRunningDownloads
+                Rectangle {
+                    width: 20
+                    height: 20
+                    radius: Theme.radii.sm
+                    color: parent.checked ? Theme.colors.primary : Theme.colors.background
+                    border.color: parent.checked ? Theme.colors.primary : Theme.colors.border
+                    border.width: 1
+                    Text {
+                        anchors.centerIn: parent
+                        text: "✓"
+                        visible: parent.parent.checked
+                        color: Theme.colors.primaryForeground
+                        font.pixelSize: 14
+                    }
+                }
+                Text {
+                    text: "Remember my choice for the future (change any time in settings)"
+                    color: Theme.colors.foreground
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.typography.sm
+                }
+                Item { Layout.fillWidth: true }
+                TapHandler {
+                    onTapped: {
+                        parent.checked = !parent.checked
+                        Settings.setConfirmExitRunningDownloads(!parent.checked)
+                    }
+                }
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                AppButton { text: "Go Back"; variant: "outline"; onClicked: quitDialog.close() }
+                AppButton {
+                    text: "Cancel All and Exit"
+                    variant: "outline"
+                    onClicked: {
+                        Downloads.cancelAll()
+                        window.quitBypass = true
+                        Qt.quit()
+                    }
+                }
+                AppButton {
+                    text: "Pause All and Exit"
+                    variant: "primary"
+                    onClicked: {
+                        Downloads.pauseAll()
+                        window.quitBypass = true
+                        Qt.quit()
+                    }
+                }
+            }
+        }
+    }
     onXChanged: {
         if (geometryReady && !restoringUnmaximized && window.visibility === Window.Windowed)
             geometrySaveTimer.restart()
@@ -314,7 +407,7 @@ ApplicationWindow {
     // overriding child cursor shapes (like I-beam on text inputs).
     TapHandler {
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-        grabPermissions: PointerHandler.ApprovesTakeOverByAnything
+        enabled: !quitDialog.visible
         onPressedChanged: {
             if (!pressed)
                 return
