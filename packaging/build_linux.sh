@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-FORMAT="appimage"
+FORMAT="all"
 NUITKA_MODE="onefile"
 ENGINE="auto"
 
@@ -10,16 +10,16 @@ usage() {
 Build Linux x86_64 packages inside an Ubuntu 22.04 container (glibc 2.35).
 
 Usage: bash packaging/build_linux.sh [options]
-  --format appimage|pyinstaller|nuitka|all   Output to create (default: appimage)
+  --format appimage|pyinstaller|nuitka|all   Output to create (default: all)
   --nuitka-mode onefile|standalone           Nuitka output mode (default: onefile)
   --container auto|docker|podman             Container engine (default: auto)
   -h, --help                                 Show this help
 
 Formats:
-  appimage     PyInstaller onedir bundle wrapped as an AppImage
+  appimage     PyInstaller onedir bundle wrapped as an AppImage (GUI only)
   pyinstaller  PyInstaller onedir tar.gz bundle
   nuitka       Nuitka onefile or standalone tar.gz bundle
-  all          PyInstaller bundle, AppImage, and Nuitka bundle
+  all          GUI formats plus PyInstaller and Nuitka CLI release archives
 USAGE
 }
 

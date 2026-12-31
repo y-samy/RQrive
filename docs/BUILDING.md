@@ -62,7 +62,7 @@ artifacts to `dist/` as the invoking user. CLI artifacts are included in the
 monolithic `all` build. Intermediate files live under `dist/.build/`.
 
 ```sh
-bash packaging/build_linux.sh                         # AppImage
+bash packaging/build_linux.sh                         # All GUI and CLI releases
 bash packaging/build_linux.sh --format pyinstaller   # PyInstaller tar.gz
 bash packaging/build_linux.sh --format nuitka        # Nuitka one-file tar.gz
 bash packaging/build_linux.sh --format nuitka --nuitka-mode standalone

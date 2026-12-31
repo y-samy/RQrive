@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-FORMAT="${1:-appimage}"
+FORMAT="${1:-all}"
 NUITKA_MODE="${2:-onefile}"
 ROOT="/workspace"
 OUT="$ROOT/dist"
