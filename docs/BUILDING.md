@@ -45,6 +45,8 @@ uv sync --group desktop --group dev --extra packaging
   `winget install --id Microsoft.DotNet.SDK.8 --exact`. The WiX SDK restores
   from NuGet during `dotnet build`; installing the separate WiX CLI with winget
   does not install the .NET SDK required by this project.
+  `packaging/build_msi.ps1 -NoBuild` packages an existing `dist/RQrive` payload;
+  without that switch, it builds the PyInstaller payload first.
 - **Nuitka compiler:** Nuitka needs a C compiler. On Windows, use Visual Studio
   Build Tools with the **Desktop development with C++** workload and build from
   an x64 Native Tools command prompt to use MSVC. Alternatively, Nuitka can

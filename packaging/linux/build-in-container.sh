@@ -104,6 +104,7 @@ build_nuitka() {
   uv run --no-sync --group desktop --extra nuitka-build python -m nuitka \
     --mode="$NUITKA_MODE" \
     --enable-plugins=pyside6 \
+    --include-qt-plugins=qml \
     --include-package=RQrive \
     --include-data-dir=src/RQrive/ui=RQrive/ui \
     --include-data-dir=src/RQrive/downloads/assets=RQrive/downloads/assets \

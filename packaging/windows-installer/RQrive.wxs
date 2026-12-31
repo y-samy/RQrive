@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Id="*" Name="RQrive" Manufacturer="RQrive Contributors" Version="$(var.Version)"
-           UpgradeCode="98F5A5B8-7693-4F36-A4D2-2260C4A727AF"
-           Scope="perUser" InstallPrivileges="limited">
+  <Package Name="RQrive" Manufacturer="RQrive Contributors" Version="$(var.Version)"
+           UpgradeCode="98F5A5B8-7693-4F36-A4D2-2260C4A727AF" Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer RQrive version is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Feature Id="Main" Title="RQrive" Level="1">
@@ -19,7 +18,7 @@
   </Package>
   <Fragment>
     <ComponentGroup Id="Payload">
-      <Component Id="MainExecutable" Directory="INSTALLFOLDER" Guid="*">
+      <Component Id="MainExecutable" Directory="INSTALLFOLDER" Guid="ff721192-6cea-49f6-9f21-3e74e25269a4">
         <File Id="MainExe" Source="$(var.PayloadDir)\RQrive.exe" />
         <Shortcut Id="StartMenuShortcut" Directory="RQriveMenu" Name="RQrive"
                   Target="[#MainExe]" WorkingDirectory="INSTALLFOLDER" />
