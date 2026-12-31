@@ -9,6 +9,11 @@ and a swappable theme layer.
 
 This project is neither affiliated with nor endorsed by Google or Google Drive.
 
+RQrive also installs an argument-driven `rqrive-cli` command. The regular
+`rqrive` command opens the GUI without arguments and runs the CLI when arguments
+are supplied. See [docs/CLI.md](docs/CLI.md) for authentication, download,
+credential backend, and deduplication options.
+
 > **Legacy notice:** the old Qt Widgets front end (`MainWindow.py`,
 > `FileDownloader.py`, `Webview.py`, `api.py`) has been removed and its
 > plaintext `config.json` (which could contain a master token) is **not read,
@@ -109,14 +114,15 @@ This project is neither affiliated with nor endorsed by Google or Google Drive.
 - Python **3.14+**
 - Windows 10/11, Linux, or macOS with a supported Qt 6 installation
 - Dependencies: `PySide6 >= 6.9.2` (including QtWebEngine), `gpsoauth`,
-  `keyring`, `hurry-filesize >= 0.9`, and `requests`; PyInstaller and Nuitka
-  provide the Windows packaging recipes
+  `keyring`, `hurry-filesize >= 0.9`, and `requests`. The CLI installation
+  omits PySide6; install the `desktop` extra for the GUI and the `packaging`
+  extra for PyInstaller/Nuitka.
 
 ## Quick start
 
 ```sh
 # From the repository root (Windows, Linux, or macOS)
-uv sync --extra dev
+uv sync --extra desktop --extra dev
 uv run rqrive
 ```
 
@@ -295,21 +301,27 @@ Additional documentation: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/EDGE_CASES.md](docs/EDGE_CASES.md), and
 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md).
 
-## Building Windows executables
+## Building packages
 
 Both recipes are under `packaging/`:
 
 ```powershell
-# PyInstaller - single-file dist\RQrive.exe (or -OneDir for a folder build)
+# PyInstaller - portable folder by default (or -OneFile for one exe)
 .\packaging\build_pyinstaller.ps1
-.\packaging\build_pyinstaller.ps1 -OneDir
-.\packaging\build_pyinstaller.ps1 -OneDir -Zip
+.\packaging\build_pyinstaller.ps1 -Zip
 
 # Nuitka - compiled standalone dist-nuitka\...\RQrive.exe (or -OneFile)
 .\packaging\build_nuitka.ps1
 .\packaging\build_nuitka.ps1 -Zip
 .\packaging\build_nuitka.ps1 -OneFile
+
+# Standalone CLI, installed into a dedicated Qt-free build environment
+.\packaging\build_cli.ps1 -Zip
 ```
+
+Linux x86_64 container builds (Docker or Podman) are documented in
+[docs/BUILDING.md](docs/BUILDING.md); run `bash packaging/build_linux.sh` for
+an AppImage, or pass `--format nuitka`, `pyinstaller`, or `all`.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for bundling details, QML/QtWebEngine
 pitfalls, icon/version resources, and troubleshooting. Edge-case behavior

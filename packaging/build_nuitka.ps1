@@ -9,6 +9,7 @@
     RQrive's QML, icons and theme packs are copied next to the compiled package
     under RQrive\ui so AppPaths.package_dir() finds them at runtime.
     Pass -Zip with standalone mode to create a clean distributable zip archive.
+    Use -CliOnly to build a console executable without the GUI or Qt runtime.
 
     Nuitka needs a C compiler; on Windows use MSVC (Visual Studio Build Tools)
     and run from a "x64 Native Tools" shell or let Nuitka download the
@@ -21,7 +22,9 @@
 [CmdletBinding()]
 param(
     [string]$Python = "",
+    [string]$OutputDir = "",
     [switch]$OneFile,
+    [switch]$CliOnly,
     [switch]$Zip,
     [switch]$Jobs,
     [int]$JobCount = 0
@@ -42,19 +45,20 @@ if (-not $Python) {
 }
 
 $Mode = if ($OneFile) { "onefile" } else { "standalone" }
-$OutputDir = Join-Path $RepoRoot "dist-nuitka"
+if (-not $OutputDir) {
+    $OutputDir = Join-Path $RepoRoot "dist-nuitka"
+} elseif (-not [IO.Path]::IsPathRooted($OutputDir)) {
+    $OutputDir = Join-Path $RepoRoot $OutputDir
+}
 $IconPath = Join-Path $RepoRoot "packaging\rqrive.ico"
 
+$ExeName = if ($CliOnly) { "RQrive-cli.exe" } else { "RQrive.exe" }
 $NuitkaArgs = @(
     "-m", "nuitka",
     "--mode=$Mode",
-    "--enable-plugins=pyside6",
-    "--include-package=RQrive",
-    "--include-data-dir=src\RQrive\ui=RQrive\ui",
-    "--include-data-dir=src\RQrive\downloads\assets=RQrive\downloads\assets",
     "--output-dir=$OutputDir",
-    "--output-filename=RQrive.exe",
-    "--windows-console-mode=disable",
+    "--output-filename=$ExeName",
+    $(if ($CliOnly) { "--windows-console-mode=force" } else { "--windows-console-mode=disable" }),
     "--company-name=RQrive Contributors",
     "--product-name=RQrive",
     "--file-version=1.1.0.0",
@@ -64,6 +68,13 @@ $NuitkaArgs = @(
     "--assume-yes-for-downloads",
     "--remove-output"
 )
+
+if (-not $CliOnly) {
+    $NuitkaArgs += "--include-package=RQrive"
+    $NuitkaArgs += "--enable-plugins=pyside6"
+    $NuitkaArgs += "--include-data-dir=src\RQrive\ui=RQrive\ui"
+    $NuitkaArgs += "--include-data-dir=src\RQrive\downloads\assets=RQrive\downloads\assets"
+}
 
 if (Test-Path $IconPath) {
     $NuitkaArgs += "--windows-icon-from-ico=$IconPath"
@@ -81,7 +92,7 @@ if ($Jobs) {
     }
 }
 
-$NuitkaArgs += "packaging\entrypoint.py"
+$NuitkaArgs += if ($CliOnly) { "packaging\cli_entrypoint.py" } else { "packaging\entrypoint.py" }
 
 Write-Host "Building RQrive with Nuitka ($Mode) using $Python" -ForegroundColor Cyan
 
@@ -105,12 +116,13 @@ try {
     }
 }
 
-Write-Host "Build finished under dist-nuitka (executable name: RQrive.exe)" -ForegroundColor Green
+Write-Host "Build finished under dist-nuitka (executable name: $ExeName)" -ForegroundColor Green
 
 if ($Zip -and -not $OneFile) {
     $DistFolder = Get-ChildItem -Path $OutputDir -Directory | Where-Object { $_.Name -like "*.dist" } | Select-Object -First 1
     if ($DistFolder) {
-        $ZipPath = Join-Path $OutputDir "RQrive-1.1.0-windows-x64.zip"
+        $ZipName = if ($CliOnly) { "RQrive-cli-1.1.0-windows-x64.zip" } else { "RQrive-1.1.0-windows-x64.zip" }
+        $ZipPath = Join-Path $OutputDir $ZipName
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $DistFolder.FullName -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green

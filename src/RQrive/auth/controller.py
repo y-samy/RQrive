@@ -153,6 +153,7 @@ class AccountsController(QObject):
     authRequired = Signal(str, str, str)  # mode ("add"|"reauth"), accountId, email
     refreshFinished = Signal(str, bool, str)
     webSessionChanged = Signal(str, bool, str)  # accountId, enabled, error
+    cookiesExported = Signal(str, bool, str)
     _serviceEvent = Signal(object)
 
     def __init__(self, service: AuthService, parent: QObject | None = None):
@@ -337,6 +338,15 @@ class AccountsController(QObject):
         record = self._service.get_account(account_id)
         return record.email if record is not None else ""
 
+    @Slot(str, result=str)
+    def revealMasterToken(self, account_id: str) -> str:
+        """Read a stored token only when the account manager requests it."""
+        try:
+            return self._service.reveal_master_token(account_id)
+        except AuthError as exc:
+            self.loginFailed.emit(str(exc))
+            return ""
+
     @Slot(str, result=bool)
     def hasWebCapability(self, account_id: str) -> bool:
         record = self._service.get_account(account_id)
@@ -371,6 +381,60 @@ class AccountsController(QObject):
             self._reload_model()
             self.webSessionChanged.emit(account_id, False, "")
         return ok
+
+    @Slot(str, str, result=bool)
+    def exportCookies(self, account_id: str, filename: str) -> bool:
+        """Export this account's WebEngine cookies in Netscape cookie format."""
+        from pathlib import Path
+        from PySide6.QtWebEngineCore import QWebEngineProfile
+
+        profile_path = self._service.web_profile_path(account_id)
+        if profile_path is None or not self.hasWebCapability(account_id):
+            self.cookiesExported.emit(account_id, False, "This account has no saved web session.")
+            return False
+        target = Path(filename).expanduser()
+        try:
+            profile = QWebEngineProfile(f"rqrive-cookie-export-{account_id}", self)
+            profile.setPersistentStoragePath(str(profile_path))
+            profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+            store = profile.cookieStore()
+            cookies: list[Any] = []
+            finished = False
+
+            def save(_cookie: Any = None) -> None:
+                nonlocal finished
+                if finished:
+                    return
+                finished = True
+                try:
+                    rows = ["# Netscape HTTP Cookie File", "# Exported from RQrive for this account."]
+                    def text(value: Any) -> str:
+                        return value.decode("utf-8", "replace") if isinstance(value, bytes) else str(value or "")
+                    for cookie in cookies:
+                        domain = text(cookie.domain())
+                        path = text(cookie.path()) or "/"
+                        name = text(cookie.name())
+                        value = text(cookie.value())
+                        expires = int(cookie.expirationDate().toSecsSinceEpoch()) if not cookie.isSessionCookie() else 0
+                        if cookie.isHttpOnly():
+                            domain = "#HttpOnly_" + domain
+                        rows.append("\t".join((domain, "TRUE" if domain.startswith(".") else "FALSE", path, "TRUE" if cookie.isSecure() else "FALSE", str(expires), name, value)))
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text("\n".join(rows) + "\n", encoding="utf-8")
+                    if __import__("os").name != "nt":
+                        __import__("os").chmod(target, 0o600)
+                    self.cookiesExported.emit(account_id, True, str(target))
+                except Exception as exc:
+                    self.cookiesExported.emit(account_id, False, str(exc))
+                profile.deleteLater()
+
+            store.cookiesAdded.connect(lambda cookie: cookies.append(cookie))
+            store.loadAllCookies()
+            QTimer.singleShot(1500, save)
+            return True
+        except Exception as exc:
+            self.cookiesExported.emit(account_id, False, str(exc))
+            return False
 
     # --------------------------------------------------------------- lifecycle
     @Slot()

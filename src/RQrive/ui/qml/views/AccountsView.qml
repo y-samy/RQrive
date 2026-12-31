@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import "../components"
 
 Item {
@@ -394,6 +395,35 @@ Item {
                             spacing: 6
 
                             AppButton {
+                                variant: "ghost"
+                                size: "sm"
+                                iconName: "lock"
+                                implicitWidth: 32
+                                enabled: model.isBusy !== true
+                                onClicked: {
+                                    revealMasterToken.email = model.email
+                                    revealMasterToken.token = Accounts.revealMasterToken(model.accountId)
+                                    if (revealMasterToken.token !== "")
+                                        revealMasterToken.open()
+                                }
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Reveal this account's Android master token"
+                            }
+                            AppButton {
+                                visible: model.hasWebCapability === true
+                                variant: "ghost"
+                                size: "sm"
+                                iconName: "download"
+                                implicitWidth: 32
+                                onClicked: {
+                                    exportCookiesDialog.accountId = model.accountId
+                                    exportCookiesDialog.open()
+                                }
+                                ToolTip.visible: hovered
+                                ToolTip.text: "Export this account's Web session as cookies.txt"
+                            }
+
+                            AppButton {
                                 visible: model.needsReauth === true
                                 variant: "primary"
                                 size: "sm"
@@ -470,6 +500,96 @@ Item {
                         }
                     }
                 }
+            }
+        }
+
+        AppCard {
+            Layout.fillWidth: true
+            padding: 12
+            implicitHeight: exportInfoText.implicitHeight + padding * 2
+
+            RowLayout {
+                anchors.fill: parent
+                spacing: 10
+
+                AppIcon {
+                    name: "external-link"
+                    size: 17
+                    color: Theme.colors.primary
+                }
+                Text {
+                    id: exportInfoText
+                    Layout.fillWidth: true
+                    textFormat: Text.RichText
+                    text: "Exports let you deliberately copy an account's Android master token or save its web cookies for use outside the GUI with tools like <b>rqrive-cli</b> or <a href=\"https://github.com/yt-dlp/yt-dlp\">yt-dlp</a>."
+                    color: Theme.colors.mutedForeground
+                    linkColor: Theme.colors.primary
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.typography.xs
+                    wrapMode: Text.WordWrap
+                    onLinkActivated: function(link) { App.openExternal(link) }
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: exportCookiesDialog
+        property string accountId: ""
+        title: "Export cookies.txt"
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["Netscape cookies (*.txt)"]
+        onAccepted: Accounts.exportCookies(accountId, selectedFile.toLocalFile())
+    }
+
+    Connections {
+        target: Accounts
+        function onCookiesExported(accountId, success, detail) {
+            cookieExportStatus.title = success ? "Cookies exported" : "Cookie export failed"
+            cookieExportStatus.description = success
+                    ? "Saved this account's cookies to " + detail
+                    : detail
+            cookieExportStatus.open()
+        }
+    }
+
+    AppDialog {
+        id: cookieExportStatus
+        title: "Cookie export"
+        AppButton {
+            Layout.alignment: Qt.AlignRight
+            text: "Done"
+            onClicked: cookieExportStatus.close()
+        }
+    }
+
+    AppDialog {
+        id: revealMasterToken
+        objectName: "revealMasterTokenDialog"
+        property string email: ""
+        property string token: ""
+        title: "Android master token"
+        description: "Token for " + email + ". Anyone who obtains it may access this account with full permissions."
+
+        AppTextField {
+            Layout.fillWidth: true
+            text: revealMasterToken.token
+            readOnly: true
+            selectByMouse: true
+            font.family: Theme.monoFontFamily
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Item { Layout.fillWidth: true }
+            AppButton {
+                variant: "outline"
+                iconName: "copy"
+                text: "Copy token"
+                onClicked: App.copyText(revealMasterToken.token)
+            }
+            AppButton {
+                text: "Done"
+                onClicked: revealMasterToken.close()
             }
         }
     }

@@ -64,6 +64,25 @@ hiddenimports += [
     "PySide6.QtWebEngineQuick",
 ]
 
+# PyInstaller's Qt hook follows the build host's platform plugin. A headless
+# Linux container may only discover the XCB plugin, so explicitly collect the
+# Qt Wayland plugins as well when they are provided by the PySide wheel.
+if sys.platform == "linux":
+    from PySide6.QtCore import QLibraryInfo
+
+    qt_plugin_dir = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))
+    qt_platform_dir = qt_plugin_dir / "platforms"
+    wayland_plugin_count = 0
+    for plugin_name in ("libqwayland-egl.so", "libqwayland-generic.so"):
+        plugin_path = qt_platform_dir / plugin_name
+        if plugin_path.is_file():
+            binaries.append((str(plugin_path), "PySide6/Qt/plugins/platforms"))
+            wayland_plugin_count += 1
+    if wayland_plugin_count == 0:
+        raise RuntimeError(f"PySide6 Wayland platform plugins were not found under {qt_platform_dir}")
+    for plugin_path in qt_plugin_dir.glob("wayland-*/*.so"):
+        binaries.append((str(plugin_path), f"PySide6/Qt/plugins/{plugin_path.parent.name}"))
+
 # Legacy Qt Widgets front-end modules are gone; exclude Widgets-only paths we
 # never load (QtPrintSupport is pulled by QtWebEngineCore's hook and is fine).
 excludes = [

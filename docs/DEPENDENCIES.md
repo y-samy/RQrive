@@ -49,10 +49,13 @@ QtWebEngine. Theme packs are JSON under `src/RQrive/ui/themes/`; system mode
 listens for Qt color-scheme changes. Theme pack colors currently supply the
 accent palette rather than the platform's accent color.
 
-PyInstaller and Nuitka are used by the Windows packaging scripts. They are
-declared in the current project dependencies so the documented `uv sync`
-workflow can build those distributions. QtWebEngine packaging needs its helper
-process, resource packs, locales, and QML modules; see
+`gpsoauth`, `keyring`, `hurry-filesize`, and `requests` are the CLI runtime
+dependencies. PySide6 is an optional `desktop` extra. PyInstaller and Nuitka
+are optional `pyinstaller-build` and `nuitka-build` extras (the combined
+`packaging` extra installs both). The standalone CLI build uses `.venv-cli`
+and installs the base runtime plus only the selected packager, with no Qt
+dependency. Desktop packaging also needs the `desktop` extra; QtWebEngine packaging needs
+its helper process, resource packs, locales, and QML modules; see
 [`BUILDING.md`](BUILDING.md).
 
 ## Other choices

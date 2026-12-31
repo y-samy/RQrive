@@ -582,15 +582,25 @@ dependencies = [
     { name = "gpsoauth" },
     { name = "hurry-filesize" },
     { name = "keyring" },
-    { name = "nuitka" },
-    { name = "pyinstaller" },
-    { name = "pyside6" },
     { name = "requests" },
 ]
 
 [package.optional-dependencies]
+desktop = [
+    { name = "pyside6" },
+]
 dev = [
     { name = "pytest" },
+]
+nuitka-build = [
+    { name = "nuitka" },
+]
+packaging = [
+    { name = "nuitka" },
+    { name = "pyinstaller" },
+]
+pyinstaller-build = [
+    { name = "pyinstaller" },
 ]
 
 [package.metadata]
@@ -598,13 +608,15 @@ requires-dist = [
     { name = "gpsoauth", git = "https://github.com/simon-weber/gpsoauth?rev=master" },
     { name = "hurry-filesize", specifier = ">=0.9" },
     { name = "keyring", specifier = ">=25.0" },
-    { name = "nuitka", specifier = ">=2.8" },
-    { name = "pyinstaller", specifier = ">=6.17" },
-    { name = "pyside6", specifier = ">=6.9.2" },
+    { name = "nuitka", marker = "extra == 'nuitka-build'", specifier = ">=2.8" },
+    { name = "nuitka", marker = "extra == 'packaging'", specifier = ">=2.8" },
+    { name = "pyinstaller", marker = "extra == 'packaging'", specifier = ">=6.17" },
+    { name = "pyinstaller", marker = "extra == 'pyinstaller-build'", specifier = ">=6.17" },
+    { name = "pyside6", marker = "extra == 'desktop'", specifier = ">=6.9.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "requests", specifier = ">=2.32" },
 ]
-provides-extras = ["dev"]
+provides-extras = ["desktop", "packaging", "pyinstaller-build", "nuitka-build", "dev"]
 
 [[package]]
 name = "secretstorage"

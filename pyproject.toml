@@ -13,19 +13,30 @@ dependencies = [
     "gpsoauth",
     "hurry-filesize>=0.9",
     "keyring>=25.0",
-    "nuitka>=2.8",
-    "pyinstaller>=6.17",
-    "pyside6>=6.9.2",
     "requests>=2.32",
 ]
 
 [project.optional-dependencies]
+desktop = [
+    "pyside6>=6.9.2",
+]
+packaging = [
+    "nuitka>=2.8",
+    "pyinstaller>=6.17",
+]
+pyinstaller-build = [
+    "pyinstaller>=6.17",
+]
+nuitka-build = [
+    "nuitka>=2.8",
+]
 dev = [
     "pytest>=8.0",
 ]
 
 [project.scripts]
 rqrive = "RQrive:main"
+rqrive-cli = "RQrive.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/RQrive"]
@@ -38,10 +49,9 @@ testpaths = ["tests"]
 addopts = "-ra"
 
 [tool.rqrive.packaging]
-# Two supported Windows distribution formats:
-# 1. standalone: single self-extracting executable (RQrive.exe)
-# 2. portable-zip: self-contained folder compressed into a clean zip archive
-standalone_pyinstaller = ".\\packaging\\build_pyinstaller.ps1"
-portable_zip_pyinstaller = ".\\packaging\\build_pyinstaller.ps1 -OneDir -Zip"
-standalone_nuitka = ".\\packaging\\build_nuitka.ps1 -OneFile"
-portable_zip_nuitka = ".\\packaging\\build_nuitka.ps1 -Zip"
+# The CLI build script installs only core CLI and packaging dependencies into
+# .venv-cli, leaving Qt/PySide6 out of the standalone CLI build environment.
+cli = ".\\packaging\\build_cli.ps1"
+desktop_pyinstaller = ".\\packaging\\build_pyinstaller.ps1"
+desktop_nuitka = ".\\packaging\\build_nuitka.ps1"
+linux = "bash packaging/build_linux.sh"

@@ -1035,7 +1035,9 @@ Item {
                     Image {
                         Layout.preferredWidth: 36
                         Layout.preferredHeight: 36
-                        source: "../assets/icons/app.svg"
+                        source: Theme.resolvedMode === "dark"
+                                ? "../assets/icons/app-dark.svg"
+                                : "../assets/icons/app-light.svg"
                         sourceSize.width: 72
                         sourceSize.height: 72
                         fillMode: Image.PreserveAspectFit

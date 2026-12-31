@@ -1,12 +1,11 @@
 <#
 .SYNOPSIS
-    Build RQrive as a Windows executable with PyInstaller.
+    Build RQrive or the GUI-free CLI as a Windows executable with PyInstaller.
 
 .DESCRIPTION
-    Runs PyInstaller against packaging/RQrive.spec. By default this produces
-    dist/RQrive/RQrive.exe with a portable folder of libraries (faster startup,
-    recommended for QtWebEngine). Add -Zip to package that folder into a clean
-    distributable archive under dist/. Use -OneFile for a single exe.
+    Builds the GUI by default. -CliOnly builds RQrive-cli.exe without PySide6
+    or QML. Builds use portable folders by default; add -Zip to package the
+    folder, or use -OneFile for a single exe (which cannot be combined with -Zip).
 
 .EXAMPLE
     .\packaging\build_pyinstaller.ps1 -Zip
@@ -16,6 +15,7 @@
 param(
     [string]$Python = "",
     [switch]$OneFile,
+    [switch]$CliOnly,
     [switch]$Zip,
     [switch]$NoClean
 )
@@ -36,7 +36,8 @@ if (-not $Python) {
 
 Write-Host "Building RQrive with PyInstaller using $Python" -ForegroundColor Cyan
 
-$ArgsList = @("-m", "PyInstaller", "--noconfirm", "packaging\RQrive.spec")
+$SpecPath = if ($CliOnly) { "packaging\RQrive-cli.spec" } else { "packaging\RQrive.spec" }
+$ArgsList = @("-m", "PyInstaller", "--noconfirm", $SpecPath)
 if (-not $NoClean) {
     $ArgsList += "--clean"
 }
@@ -61,14 +62,16 @@ try {
 }
 
 if (-not $OneFile) {
-    $FolderPath = Join-Path $RepoRoot "dist\RQrive"
-    Write-Host "Build finished: $FolderPath\RQrive.exe" -ForegroundColor Green
+    $BuildName = if ($CliOnly) { "RQrive-cli" } else { "RQrive" }
+    $FolderPath = Join-Path $RepoRoot "dist\$BuildName"
+    Write-Host "Build finished: $FolderPath\$BuildName.exe" -ForegroundColor Green
     if ($Zip) {
-        $ZipPath = Join-Path $RepoRoot "dist\RQrive-1.1.0-windows-x64.zip"
+        $ZipPath = Join-Path $RepoRoot "dist\$BuildName-1.1.0-windows-x64.zip"
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $FolderPath -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green
     }
 } else {
-    Write-Host "Build finished: dist\RQrive.exe" -ForegroundColor Green
+    $ExeName = if ($CliOnly) { "RQrive-cli.exe" } else { "RQrive.exe" }
+    Write-Host "Build finished: dist\$ExeName" -ForegroundColor Green
 }

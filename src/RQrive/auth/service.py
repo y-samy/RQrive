@@ -459,6 +459,44 @@ class AuthService:
         final = self.get_account(target_id)
         return final or snapshot
 
+    def import_master_token(
+        self, email: str, master_token: str, *, android_id: str = ""
+    ) -> AccountRecord:
+        """Store a supplied master token under a known or newly created account."""
+        normalized = (email or "").strip()
+        token = (master_token or "").strip()
+        if not normalized or not token:
+            raise AuthError("An account email and master token are required.")
+        now = self._clock()
+        with self._lock:
+            current = next((a for a in self._accounts if a.email.lower() == normalized.lower()), None)
+            account_id = current.id if current else account_id_for_email(normalized)
+            is_new = current is None
+        try:
+            self._vault.store_master_token(account_id, token)
+        except CredentialError as exc:
+            raise AuthError(f"Could not store the account credential: {exc}") from exc
+        with self._lock:
+            current = next((a for a in self._accounts if a.id == account_id), None)
+            if current is None:
+                current = AccountRecord(
+                    id=account_id,
+                    email=normalized,
+                    android_id=android_id or self._new_android_id(),
+                    created_at=now,
+                )
+                self._accounts.append(current)
+            current.email = normalized
+            current.token_status = AccountStatus.READY.value
+            current.last_error = ""
+            current.updated_at = now
+            if self._default_id is None:
+                self._default_id = current.id
+            self._persist_locked()
+            snapshot = current.copy()
+        self._emit("added" if is_new else "updated", snapshot.id)
+        return snapshot
+
     # ------------------------------------------------------------- token mint
     def get_access_token(self, account_id: str, force_refresh: bool = False) -> str:
         """Return a valid Drive access token, minting/refreshing in this thread."""
@@ -532,6 +570,15 @@ class AuthService:
                 self._access[surviving_id] = result
             self._emit("updated", surviving_id)
             return result.token
+
+    def reveal_master_token(self, account_id: str) -> str:
+        """Return a stored master token for an explicit user-initiated export."""
+        if self.get_account(account_id) is None:
+            raise AuthError("This account no longer exists.")
+        token = self._vault.load_master_token(account_id)
+        if not token:
+            raise AuthError("No stored master token is available for this account.")
+        return token
 
     def require_reauth(self, account_id: str, message: str = "") -> None:
         """Mark an account as needing interactive re-authentication.

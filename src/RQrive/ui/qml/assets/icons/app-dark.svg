@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 256 256" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:affinity="https://www.affinity.studio/" style="fill-rule:evenodd;clip-rule:evenodd;">
+    <g transform="matrix(1,0,0,1,-6.5,-0.554905)">
+        <path d="M27,70L83,70C114,70 131,86 131,113C131,134 120,148 100,155L134,184L101,184L72,158L54,158L54,184L27,184L27,70ZM54,93L54,135L82,135C97,135 105,128 105,114C105,100 97,93 82,93L54,93Z" style="fill:white;"/>
+    </g>
+    <g transform="matrix(1,0,0,1,-6.5,-0.554905)">
+        <circle cx="190" cy="127" r="52" style="fill:none;stroke:white;stroke-width:16px;"/>
+    </g>
+    <g transform="matrix(1,0,0,1,-7.479691,-0.554905)">
+        <path d="M190,75L190,179" style="fill:none;fill-rule:nonzero;stroke:rgb(8,127,116);stroke-width:14px;"/>
+    </g>
+    <g transform="matrix(1,0,0,1,-6.5,-0.554905)">
+        <path d="M190,75C218.526,75 242,98.474 242,127C242,155.526 218.526,179 190,179" style="fill:none;fill-rule:nonzero;stroke:rgb(8,127,116);stroke-width:16px;stroke-linecap:round;"/>
+    </g>
+    <g transform="matrix(1,0,0,1,-13.602753,-0.445096)">
+        <path d="M190,151L228,187" style="fill:none;fill-rule:nonzero;stroke:white;stroke-width:15px;stroke-linecap:round;"/>
+    </g>
+</svg>

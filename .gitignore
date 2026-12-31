@@ -1,11 +1,12 @@
 build/
-dist/
-dist-nuitka/
+dist*/
 deployment/
 nuitka-crash-report.xml
 __pycache__/
 *.py[cod]
 .venv/
+.venv-cli/
+.venv-linux/
 env/
 config.json
 .pytest_cache/
@@ -14,3 +15,5 @@ config.json
 *.egg-info/
 .vscode/
 .idea/
+.uv-cache/
+.nuitka-cache/

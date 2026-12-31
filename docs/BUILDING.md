@@ -1,4 +1,6 @@
-# Building Windows executables
+# Building executables
+
+## Windows builds
 
 Two recipes are provided:
 
@@ -6,6 +8,7 @@ Two recipes are provided:
 | --- | --- | --- |
 | PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone folder `dist\RQrive\RQrive.exe` (default); `-Zip` adds a versioned Windows x64 archive; `-OneFile` builds a single exe |
 | Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist-nuitka\` (default); add `-Zip` for a versioned Windows x64 archive; `-OneFile` -> single exe |
+| CLI-only | `packaging/build_cli.ps1` | Prepares `.venv-cli` without PySide6 and builds `RQrive-cli` with PyInstaller (default) or Nuitka |
 
 Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 `pyproject.toml`:
@@ -19,13 +22,56 @@ Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 
 Both scripts run from the repository root, default to
 `.venv\Scripts\python.exe` if present, and can take `-Python <path>`.
-Install build dependencies in the same Python environment as PySide6:
+For the full desktop app and GUI packaging tools, install the desktop and
+packaging extras:
 
 ```powershell
-uv pip install -e ".[dev]"    # includes pyside6, pyinstaller, nuitka, gpsoauth, ...
+uv sync --extra desktop --extra packaging --extra dev
 ```
 
+## Linux x86_64 builds
+
+Linux builds run inside an Ubuntu 22.04 container and target glibc 2.35 or
+newer. This stays compatible with the current PySide6 6.12 wheels, which need
+glibc 2.34+, while avoiding the x86-64-v2 CPU baseline of the AlmaLinux 9
+manylinux 2.34 image. The container build supports Docker or Podman and writes
+artifacts to `dist-linux/` as the invoking user.
+
+```sh
+bash packaging/build_linux.sh                         # AppImage
+bash packaging/build_linux.sh --format pyinstaller   # PyInstaller tar.gz
+bash packaging/build_linux.sh --format nuitka        # Nuitka one-file tar.gz
+bash packaging/build_linux.sh --format nuitka --nuitka-mode standalone
+bash packaging/build_linux.sh --format all
+```
+
+The AppImage wraps the PyInstaller onedir bundle. The bundle includes Qt's XCB
+and Wayland platform plugins, so Qt can use native Wayland or X11/XWayland in
+the same artifact. The Nuitka binary is a separate option; it still uses the
+host glibc dynamically and is not statically linked. AppImage also relies on
+the target system's glibc and graphics-driver interfaces. Test the output on
+the oldest intended glibc target and on both Wayland and X11 sessions before
+publishing it.
+
+The CLI is the base install and does not require PySide6, PyInstaller, or
+Nuitka. The dedicated CLI script prepares `.venv-cli` with CLI runtime and
+only the selected packager (`pyinstaller-build` or `nuitka-build`):
+
+```powershell
+.\packaging\build_cli.ps1
+.\packaging\build_cli.ps1 -Zip
+.\packaging\build_cli.ps1 -Backend Nuitka -Zip
+.\packaging\build_cli.ps1 -Backend PyInstaller -OneFile
+```
+
+`.venv-cli` is ignored by Git. `-NoSync` uses an already prepared environment,
+or pass a different interpreter with `-Python`.
+
 ## PyInstaller
+
+The GUI-free CLI uses `packaging/RQrive-cli.spec`; it excludes PySide6 and QML.
+The dedicated `build_cli.ps1` environment installs the CLI runtime and
+packaging tools only.
 
 `packaging/RQrive.spec`:
 
@@ -43,8 +89,7 @@ uv pip install -e ".[dev]"    # includes pyside6, pyinstaller, nuitka, gpsoauth,
   plugins, `QtWebEngineProcess.exe`, `qtwebengine_resources*.pak`, `icudtl.dat`,
   locales, and Qt translations.
 - Sets the Windows version resource from `packaging/version_info.txt` and uses
-  `packaging/rqrive.ico` if you add one (optional; the app falls back to
-  `app.svg` at runtime for the window icon).
+  the multi-size `packaging/rqrive.ico` generated from the app's source SVG.
 
 ```powershell
 .\packaging\build_pyinstaller.ps1 -Zip
@@ -129,8 +174,9 @@ Key flags:
 
 ## Icons and version resources
 
-- Window icon at runtime: `src/RQrive/ui/qml/assets/icons/app.svg`.
-- Optional executable icon: place `packaging/rqrive.ico`. The PyInstaller spec
-  and Nuitka script automatically pick it up when present.
+- Source icon for the app and executable: `src/RQrive/ui/qml/assets/icons/app.svg`.
+- Regenerate the multi-resolution Windows icon with
+  `uv run --extra desktop python packaging/generate_ico.py`. The PyInstaller
+  spec and Nuitka script use `packaging/rqrive.ico`.
 - PyInstaller version info: `packaging/version_info.txt` (update versions there
   and in `pyproject.toml` / `src/RQrive/__init__.py` together).

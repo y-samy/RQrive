@@ -127,7 +127,9 @@ Rectangle {
                         Image {
                             Layout.preferredWidth: 32
                             Layout.preferredHeight: 32
-                            source: "../assets/icons/app.svg"
+                            source: Theme.resolvedMode === "dark"
+                                    ? "../assets/icons/app-dark.svg"
+                                    : "../assets/icons/app-light.svg"
                             sourceSize.width: 64
                             sourceSize.height: 64
                             fillMode: Image.PreserveAspectFit
