@@ -73,8 +73,13 @@ IMAGE="rqrive-linux-builder:ubuntu22.04"
   --file "$ROOT/packaging/linux/Containerfile" \
   --tag "$IMAGE" "$ROOT/packaging/linux"
 
-"$ENGINE" run --rm --platform linux/amd64 \
-  --user "$(id -u):$(id -g)" \
+RUN_ARGS=(run --rm --platform linux/amd64)
+if [[ "$ENGINE" == podman ]]; then
+  RUN_ARGS+=(--userns=keep-id)
+fi
+RUN_ARGS+=(--user "$(id -u):$(id -g)")
+
+"$ENGINE" "${RUN_ARGS[@]}" \
   --env HOME=/tmp/rqrive-home \
   --env XDG_CACHE_HOME=/tmp/rqrive-home/.cache \
   --volume "$ROOT:/workspace" \
