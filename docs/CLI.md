@@ -3,6 +3,30 @@
 `rqrive` opens the GUI when run without arguments and runs the CLI when any
 arguments are supplied. `rqrive-cli` is the same CLI without the GUI runtime.
 
+## Run or install from Git
+
+The CLI only needs the base runtime dependencies, which do not include
+PySide6. Run it directly from a Git URL with `uvx`:
+
+```sh
+uvx --from "git+https://github.com/y-samy/RQrive" rqrive-cli --help
+uvx --from "git+https://github.com/y-samy/RQrive" rqrive-cli accounts list
+```
+
+Or install the `rqrive-cli` command with `pip`:
+
+```sh
+pip install "rqrive @ git+https://github.com/y-samy/RQrive"
+rqrive-cli --help
+```
+
+Add the `desktop` extra only when you also want the GUI:
+`pip install "rqrive[desktop] @ git+https://github.com/y-samy/RQrive"`.
+Append a tag or commit to the URL, such as
+`git+https://github.com/y-samy/RQrive@v1.2.0`, for a pinned install.
+`pip` requires Python 3.14 or newer; `uvx` can download a compatible Python
+interpreter automatically.
+
 ## Credential source and storage
 
 Credential reads use this order: an explicitly supplied token, a CI-provided

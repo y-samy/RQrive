@@ -4,6 +4,10 @@ See [../docs/BUILDING.md](../docs/BUILDING.md) for full PyInstaller and Nuitka
 instructions, Linux container builds, QtWebEngine/QML bundling pitfalls, and
 troubleshooting.
 
+Users who do not need a standalone executable can run the CLI directly from
+Git with `uvx --from "git+https://github.com/y-samy/RQrive" rqrive-cli` or
+install it with `pip install "rqrive @ git+https://github.com/y-samy/RQrive"`.
+
 Quick reference:
 
 ```powershell

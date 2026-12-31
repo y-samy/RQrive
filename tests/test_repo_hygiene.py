@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,3 +48,28 @@ def test_no_em_dashes_or_en_dashes_in_repository_text():
             if bad:
                 offenders.append(f"{path.relative_to(ROOT)}:{lineno}")
     assert offenders == []
+
+
+def test_pyproject_supports_cli_git_installs_without_qt():
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project = data["project"]
+    scripts = project["scripts"]
+    assert scripts["rqrive-cli"] == "RQrive.cli:main"
+    assert scripts["rqrive"] == "RQrive:main"
+
+    # A plain pip/uvx install from a Git URL must only pull CLI runtime
+    # dependencies. PySide6 stays in the installable desktop extra so both
+    # pip and uv can request it explicitly.
+    dependencies = [item.lower() for item in project["dependencies"]]
+    assert not any(item.startswith("pyside6") for item in dependencies)
+    assert any(item.startswith("gpsoauth") for item in dependencies)
+    assert any(item.startswith("keyring") for item in dependencies)
+    assert any(item.startswith("hurry-filesize") for item in dependencies)
+    assert any(item.startswith("requests") for item in dependencies)
+
+    extras = project["optional-dependencies"]
+    assert any(item.lower().startswith("pyside6") for item in extras["desktop"])
+    assert data["build-system"]["build-backend"] == "hatchling.build"
+    assert data["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"] == [
+        "src/RQrive"
+    ]

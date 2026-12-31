@@ -4,18 +4,9 @@
     <Platform>x64</Platform>
     <Version Condition="'$(Version)' == ''">1.2.0</Version>
     <PayloadDir Condition="'$(PayloadDir)' == ''">../../dist/RQrive</PayloadDir>
+    <DefineConstants>Version=$(Version);PayloadDir=$(PayloadDir)</DefineConstants>
+    <!-- Per-user installs under LocalAppData trigger these warnings/errors
+         for the harvested <Files> components; they are expected here. -->
+    <SuppressIces>ICE38;ICE64;ICE91</SuppressIces>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="WixToolset.Heat" Version="5.0.2" />
-    <HarvestDirectory Include="$(PayloadDir)">
-      <ComponentGroupName>Payload</ComponentGroupName>
-      <DirectoryRefId>INSTALLFOLDER</DirectoryRefId>
-      <SuppressRootDirectory>true</SuppressRootDirectory>
-      <GenerateGuids>true</GenerateGuids>
-      <SuppressCom>true</SuppressCom>
-      <SuppressRegistry>true</SuppressRegistry>
-      <AutogenerateGuids>true</AutogenerateGuids>
-      <KeepEmptyDirectories>false</KeepEmptyDirectories>
-    </HarvestDirectory>
-  </ItemGroup>
 </Project>

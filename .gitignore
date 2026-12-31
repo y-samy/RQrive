@@ -1,5 +1,7 @@
 build/
 dist*/
+packaging/windows-installer/bin/
+packaging/windows-installer/obj/
 deployment/
 nuitka-crash-report.xml
 __pycache__/

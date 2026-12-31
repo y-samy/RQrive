@@ -1,25 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="RQrive" Manufacturer="RQrive Contributors" Version="$(var.Version)"
-           UpgradeCode="98F5A5B8-7693-4F36-A4D2-2260C4A727AF" Scope="perUser">
+  <Package Id="*" Name="RQrive" Manufacturer="RQrive Contributors" Version="$(var.Version)"
+           UpgradeCode="98F5A5B8-7693-4F36-A4D2-2260C4A727AF"
+           Scope="perUser" InstallPrivileges="limited">
     <MajorUpgrade DowngradeErrorMessage="A newer RQrive version is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <Feature Id="Main" Title="RQrive" Level="1">
       <ComponentGroupRef Id="Payload" />
-      <ComponentRef Id="Shortcuts" />
     </Feature>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="RQrive" />
       </Directory>
-      <Directory Id="ProgramMenuFolder">
-        <Directory Id="RQriveMenu" Name="RQrive" />
-      </Directory>
     </StandardDirectory>
-    <Component Id="Shortcuts" Directory="RQriveMenu" Guid="*">
-      <Shortcut Id="StartMenuShortcut" Name="RQrive" Target="[#MainExe]" />
-      <RemoveFolder Id="RemoveMenu" On="uninstall" />
-      <RegistryValue Root="HKCU" Key="Software\RQrive" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
-    </Component>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="RQriveMenu" Name="RQrive" />
+    </StandardDirectory>
   </Package>
+  <Fragment>
+    <ComponentGroup Id="Payload">
+      <Component Id="MainExecutable" Directory="INSTALLFOLDER" Guid="*">
+        <File Id="MainExe" Source="$(var.PayloadDir)\RQrive.exe" />
+        <Shortcut Id="StartMenuShortcut" Directory="RQriveMenu" Name="RQrive"
+                  Target="[#MainExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveMenu" Directory="RQriveMenu" On="uninstall" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\RQrive" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Files Include="$(var.PayloadDir)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(var.PayloadDir)\RQrive.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
 </Wix>

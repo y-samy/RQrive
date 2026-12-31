@@ -129,6 +129,26 @@ uv run rqrive
 The project requires Python 3.14 or newer. `uv` creates/selects the environment
 and installs the app and development extras.
 
+### Run or install the CLI from Git
+
+The base package installs the CLI without PySide6. You can run `rqrive-cli`
+without cloning the repository:
+
+```sh
+# Run the CLI once with uvx
+uvx --from "git+https://github.com/y-samy/RQrive" rqrive-cli --help
+
+# Or install the rqrive-cli command with pip
+pip install "rqrive @ git+https://github.com/y-samy/RQrive"
+
+# Include the desktop GUI dependencies when installing with pip
+pip install "rqrive[desktop] @ git+https://github.com/y-samy/RQrive"
+```
+
+`pip` needs Python 3.14 or newer already installed. `uvx` can fetch a matching
+Python interpreter automatically. Pin a tag or commit with `@v1.2.0` after the
+repository URL when you need a reproducible install.
+
 ## Usage
 
 1. On first launch the **sign-in gate** opens. Complete Google sign-in in the

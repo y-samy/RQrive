@@ -11,8 +11,9 @@ Two recipes are provided:
 | CLI-only | `packaging/build_cli.ps1` | Prepares `.venv-cli` without PySide6 and builds `RQrive-cli` with PyInstaller (default) or Nuitka |
 
 Use `packaging/build_windows.ps1` to build portable ZIP and one-file outputs
-with both PyInstaller and Nuitka. Artifact names include version, Windows x64,
-backend, and format.
+with both PyInstaller and Nuitka, plus both CLI backends and the per-user MSI.
+Use `-SkipInstaller` to omit the MSI. Artifact names include version, Windows
+x64, backend, and format. The MSI is placed in `dist/installers/`.
 
 Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 `pyproject.toml`:
@@ -39,9 +40,11 @@ uv sync --group desktop --group dev --extra packaging
   WiX Toolset SDK from NuGet and build `packaging/windows-installer/RQrive.wixproj`.
   The project pins WiX SDK 5.0.2. WiX is only needed on the build machine; the
   resulting installer is per-user and installs under the user's LocalAppData
-  Programs directory. The separate WiX CLI can also be installed with winget
-  (`winget install --id WiXToolset.WiXCLI --exact`), but the current project
-  invokes the SDK through `dotnet build`.
+  Programs directory. WiX and the .NET SDK are build-time dependencies only;
+  NuGet restores WiX SDK through `dotnet build`. Install the .NET 8 SDK using winget:
+  `winget install --id Microsoft.DotNet.SDK.8 --exact`. The WiX SDK restores
+  from NuGet during `dotnet build`; installing the separate WiX CLI with winget
+  does not install the .NET SDK required by this project.
 - **Nuitka compiler:** Nuitka needs a C compiler. On Windows, use Visual Studio
   Build Tools with the **Desktop development with C++** workload and build from
   an x64 Native Tools command prompt to use MSVC. Alternatively, Nuitka can
@@ -55,7 +58,8 @@ Linux builds run inside an Ubuntu 22.04 container and target glibc 2.35 or
 newer. This stays compatible with the current PySide6 6.12 wheels, which need
 glibc 2.34+, while avoiding the x86-64-v2 CPU baseline of the AlmaLinux 9
 manylinux 2.34 image. The container build supports Docker or Podman and writes
-artifacts to `dist-linux/` as the invoking user.
+artifacts to `dist/` as the invoking user. CLI artifacts are included in the
+monolithic `all` build. Intermediate files live under `dist/.build/`.
 
 ```sh
 bash packaging/build_linux.sh                         # AppImage
@@ -74,8 +78,13 @@ the oldest intended glibc target and on both Wayland and X11 sessions before
 publishing it.
 
 The CLI is the base install and does not require PySide6, PyInstaller, or
-Nuitka. The dedicated CLI script prepares `.venv-cli` with CLI runtime and
-only the selected packager (`pyinstaller-build` or `nuitka-build`):
+Nuitka. For users who only need the command, `uvx --from
+"git+https://github.com/y-samy/RQrive" rqrive-cli` runs it directly from a Git
+URL, and `pip install "rqrive @ git+https://github.com/y-samy/RQrive"` installs
+the `rqrive-cli` entry point without a standalone build. Add `[desktop]` to
+the pip requirement for the GUI extra. The dedicated CLI packaging script
+prepares `.venv-cli` with CLI runtime and only the selected packager
+(`pyinstaller-build` or `nuitka-build`) for standalone executables:
 
 ```powershell
 .\packaging\build_cli.ps1

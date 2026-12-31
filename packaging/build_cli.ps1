@@ -10,10 +10,12 @@
 [CmdletBinding()]
 param(
     [string]$Python = "",
+    [string]$OutputDir = "",
     [ValidateSet("PyInstaller", "Nuitka")]
     [string]$Backend = "PyInstaller",
     [switch]$OneFile,
     [switch]$Zip,
+    [switch]$AllFormats,
     [switch]$NoSync
 )
 
@@ -23,6 +25,11 @@ Set-Location $RepoRoot
 
 if ($OneFile -and $Zip) {
     throw "-Zip packages an onedir/standalone folder and cannot be combined with -OneFile."
+}
+if ($AllFormats) {
+    & $PSCommandPath -Backend $Backend -Zip -NoSync:$NoSync
+    & $PSCommandPath -Backend $Backend -OneFile -NoSync:$NoSync
+    return
 }
 
 $VenvPython = Join-Path $RepoRoot ".venv-cli\Scripts\python.exe"
@@ -61,7 +68,7 @@ if ($Zip) { $BuildParams.Zip = $true }
 if ($Backend -eq "PyInstaller") {
     & (Join-Path $PSScriptRoot "build_pyinstaller.ps1") @BuildParams
 } else {
-    $BuildParams.OutputDir = "dist-nuitka-cli"
+    $BuildParams.OutputDir = if ($OutputDir) { $OutputDir } else { "dist-nuitka-cli" }
     & (Join-Path $PSScriptRoot "build_nuitka.ps1") @BuildParams
 }
 if ($LASTEXITCODE -ne 0) {

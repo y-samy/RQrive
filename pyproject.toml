@@ -25,6 +25,9 @@ dev = [
 ]
 
 [project.optional-dependencies]
+desktop = [
+    "pyside6>=6.9.2",
+]
 packaging = [
     "nuitka>=2.8",
     "pyinstaller>=6.17",

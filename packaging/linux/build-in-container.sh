@@ -4,12 +4,12 @@ set -euo pipefail
 FORMAT="${1:-appimage}"
 NUITKA_MODE="${2:-onefile}"
 ROOT="/workspace"
-OUT="$ROOT/dist-linux"
-PYINSTALLER_OUT="$OUT/pyinstaller"
-PYINSTALLER_WORK="$OUT/pyinstaller-work"
+OUT="$ROOT/dist"
+PYINSTALLER_OUT="$OUT/.build/pyinstaller"
+PYINSTALLER_WORK="$OUT/.build/pyinstaller-work"
 PYI_APP="$PYINSTALLER_OUT/RQrive"
-NUITKA_OUT="$OUT/nuitka"
-APPDIR="$OUT/AppDir"
+NUITKA_OUT="$OUT/.build/nuitka"
+APPDIR="$OUT/.build/AppDir"
 TOOLS="/tmp/rqrive-appimage-tools"
 
 case "$FORMAT" in
@@ -116,19 +116,39 @@ build_nuitka() {
     tar -C "$NUITKA_OUT" -czf \
       "$OUT/RQrive-nuitka-standalone-${app}-linux-x86_64.tar.gz" RQrive.dist
   else
-    mkdir -p "$OUT/nuitka-onefile"
-    cp "$NUITKA_OUT/RQrive" "$OUT/nuitka-onefile/RQrive"
-    tar -C "$OUT/nuitka-onefile" -czf \
+    mkdir -p "$OUT/.build/nuitka-onefile"
+    cp "$NUITKA_OUT/RQrive" "$OUT/.build/nuitka-onefile/RQrive"
+    tar -C "$OUT/.build/nuitka-onefile" -czf \
       "$OUT/RQrive-nuitka-onefile-${app}-linux-x86_64.tar.gz" RQrive
   fi
+}
+
+build_cli() {
+  local app="$(version)"
+  export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-linux-cli"
+  uv sync --locked --python 3.14 --no-default-groups --extra pyinstaller-build
+  uv run --no-sync pyinstaller --noconfirm --clean --onefile \
+    --name RQrive-cli packaging/RQrive-cli.spec
+  mkdir -p "$OUT/cli"
+  cp dist/RQrive-cli "$OUT/cli/RQrive-cli"
+  tar -C "$OUT/cli" -czf "$OUT/RQrive-cli-${app}-linux-x86_64-pyinstaller-onefile.tar.gz" RQrive-cli
+
+  export UV_PROJECT_ENVIRONMENT="$ROOT/.venv-linux-cli-nuitka"
+  uv sync --locked --python 3.14 --no-default-groups --extra nuitka-build
+  uv run --no-sync python -m nuitka --mode=onefile --windows-console-mode=force \
+    --output-dir="$OUT/cli-nuitka" --output-filename=RQrive-cli \
+    packaging/cli_entrypoint.py
+  mkdir -p "$OUT/cli-nuitka-bin"
+  cp "$OUT/cli-nuitka/RQrive-cli" "$OUT/cli-nuitka-bin/RQrive-cli"
+  tar -C "$OUT/cli-nuitka-bin" -czf "$OUT/RQrive-cli-${app}-linux-x86_64-nuitka-onefile.tar.gz" RQrive-cli
 }
 
 case "$FORMAT" in
   pyinstaller) build_pyinstaller ;;
   appimage) build_appimage ;;
   nuitka) build_nuitka ;;
-  all) build_pyinstaller; build_appimage reuse; build_nuitka ;;
+  all) build_pyinstaller; build_appimage reuse; build_nuitka; build_cli ;;
 esac
 
 printf '\nLinux build outputs:\n'
-find "$OUT" -maxdepth 1 -type f -printf '  %f\n' | sort
+  find "$OUT" -maxdepth 1 -type f -printf '  %f\n' | sort
