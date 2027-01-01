@@ -88,7 +88,7 @@ def format_size(num_bytes: int | float | None) -> str:
         return "-"
     try:
         value = int(max(0, num_bytes))
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         return "-"
     try:
         return str(_hurry_size(value, system=_alternative_sizes))

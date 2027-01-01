@@ -7,7 +7,7 @@ name = "rqrive"
 version = "1.2.0"
 description = "A PySide6/QML desktop download manager for Google Drive read-only files"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.13"
 license = { file = "LICENSE" }
 dependencies = [
     "gpsoauth",

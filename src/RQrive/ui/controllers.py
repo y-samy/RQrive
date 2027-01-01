@@ -1027,7 +1027,7 @@ class DownloadsController(QObject):
     def applyConcurrency(self, value: int, persist: bool = False) -> None:
         try:
             clamped = max(MIN_CONCURRENCY, min(MAX_CONCURRENCY, int(value)))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         old = self._manager.concurrency
         self._manager.set_concurrency(clamped)
@@ -1139,7 +1139,7 @@ class SettingsController(QObject):
         try:
             # Validate / normalize without requiring the folder to exist yet.
             normalized = str(Path(text).expanduser().resolve(strict=False))
-        except OSError, RuntimeError, ValueError:
+        except (OSError, RuntimeError, ValueError):
             return False
         stored = str(self._settings.set("download_dir", normalized))
         self.downloadDirChanged.emit()
@@ -1153,7 +1153,7 @@ class SettingsController(QObject):
     def setConcurrency(self, value: int) -> None:
         try:
             clamped = max(MIN_CONCURRENCY, min(MAX_CONCURRENCY, int(value)))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         old = self.concurrency
         self._settings.set("concurrency", clamped)
@@ -1433,7 +1433,7 @@ class SettingsController(QObject):
     def setGdocsScreenshotDpi(self, dpi: int) -> None:
         try:
             clamped = max(MIN_SCREENSHOT_DPI, min(MAX_SCREENSHOT_DPI, int(dpi)))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         old = self.gdocsScreenshotDpi
         self._settings.set("gdocs_screenshot_dpi", clamped)
@@ -1451,7 +1451,7 @@ class SettingsController(QObject):
                 MIN_SCREENSHOT_COMPRESSION_QUALITY,
                 min(MAX_SCREENSHOT_COMPRESSION_QUALITY, int(quality)),
             )
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         old = self.gdocsScreenshotCompressionQuality
         self._settings.set("gdocs_screenshot_compression_quality", clamped)

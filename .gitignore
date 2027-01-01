@@ -16,3 +16,4 @@ config.json
 *.egg-info/
 .vscode/
 .idea/
+packaging/flatpak/python3-deps.json

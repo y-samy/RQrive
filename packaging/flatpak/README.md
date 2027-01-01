@@ -39,11 +39,9 @@ This folder contains the Flatpak boilerplate for building RQrive as a single-fil
    Once generated, uncomment `- python3-deps.json` in
    `io.github.y_samy.RQrive.yml`.
 3. **Python version note**:
-   `pyproject.toml` currently requires `>=3.14`. Check what Python version the
-   SDK ships before the first build:
-   `flatpak run --command=python3 org.kde.Sdk//6.11 --version`
-   If it is older than 3.14, either add a Python 3.14 module or target the
-   runtime Python version directly.
+   `org.kde.Sdk//6.11` ships **Python 3.13.18**, and `io.qt.PySide.BaseApp//6.11`
+   bundles PySide6/QtWebEngine compiled for that ABI. `pyproject.toml` targets
+   `requires-python = ">=3.13"`.
 
 ## Building a single-file `.flatpak` bundle
 

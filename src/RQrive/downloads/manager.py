@@ -251,7 +251,7 @@ def _resolve_google_options(
             if gdocs_screenshot_dpi is not None
             else defaults.gdocs_screenshot_dpi
         )
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         dpi = 100
     dpi = max(20, min(200, dpi))
 
@@ -261,7 +261,7 @@ def _resolve_google_options(
             if gdocs_screenshot_compression_quality is not None
             else defaults.gdocs_screenshot_compression_quality
         )
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         compression = 75
     compression = max(1, min(100, compression))
 
@@ -323,7 +323,7 @@ class DownloadManager:
     def set_concurrency(self, value: int) -> None:
         try:
             new_value = max(1, min(8, int(value)))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return
         with self._lock:
             if new_value == self._concurrency:
@@ -2317,7 +2317,7 @@ class DownloadManager:
             )
             accepts_progress = "progress_cb" in sig.parameters or has_var_kw
             accepts_account = "account_id" in sig.parameters or has_var_kw
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             accepts_progress = False
             accepts_account = False
 

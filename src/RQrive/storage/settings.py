@@ -110,7 +110,7 @@ def _normalize_download_dir(value: Any, fallback: str) -> str:
         return fallback
     try:
         return str(Path(os.path.expandvars(value.strip())).expanduser().resolve())
-    except OSError, RuntimeError, ValueError:
+    except (OSError, RuntimeError, ValueError):
         return fallback
 
 
@@ -130,7 +130,7 @@ def validate_settings(raw: Any) -> dict[str, Any]:
         concurrency = defaults["concurrency"]
     try:
         concurrency = int(concurrency)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         concurrency = defaults["concurrency"]
     result["concurrency"] = max(MIN_CONCURRENCY, min(MAX_CONCURRENCY, concurrency))
 
@@ -241,7 +241,7 @@ def validate_settings(raw: Any) -> dict[str, Any]:
         sc_dpi = defaults["gdocs_screenshot_dpi"]
     try:
         sc_dpi = int(sc_dpi)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         sc_dpi = defaults["gdocs_screenshot_dpi"]
     result["gdocs_screenshot_dpi"] = max(
         MIN_SCREENSHOT_DPI, min(MAX_SCREENSHOT_DPI, sc_dpi)
@@ -255,7 +255,7 @@ def validate_settings(raw: Any) -> dict[str, Any]:
         sc_comp = defaults["gdocs_screenshot_compression_quality"]
     try:
         sc_comp = int(sc_comp)
-    except TypeError, ValueError:
+    except (TypeError, ValueError):
         sc_comp = defaults["gdocs_screenshot_compression_quality"]
     result["gdocs_screenshot_compression_quality"] = max(
         MIN_SCREENSHOT_COMPRESSION_QUALITY,

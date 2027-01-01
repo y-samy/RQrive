@@ -103,12 +103,17 @@ app_version() {
 
 build_flatpak() {
   local manifest="$ROOT/packaging/flatpak/io.github.y_samy.RQrive.yml"
+  local deps_prefix="$ROOT/packaging/flatpak/python3-deps"
+  local pip_gen="/tmp/flatpak-pip-generator"
   local build_dir="$OUT/.build/flatpak-build"
   local repo_dir="$OUT/.build/flatpak-repo"
   local app_id="io.github.y_samy.RQrive"
   local app
   app="$(app_version)"
   local bundle="$OUT/RQrive-${app}-linux-x86_64.flatpak"
+  local runtime_version
+  runtime_version="$(sed -nE 's/^runtime-version:[[:space:]]*"?([^"]+)"?.*/\1/p' "$manifest" | head -n 1)"
+  runtime_version="${runtime_version:-6.11}"
 
   if ! command -v flatpak >/dev/null 2>&1 || ! command -v flatpak-builder >/dev/null 2>&1; then
     echo "Missing flatpak or flatpak-builder on the host." >&2
@@ -119,6 +124,20 @@ build_flatpak() {
     echo "Flatpak manifest not found: $manifest" >&2
     return 1
   fi
+
+  if [[ ! -f "$pip_gen" ]]; then
+    curl --fail --location --retry 3 \
+      "https://raw.githubusercontent.com/flathub/flatpak-builder-tools/master/pip/flatpak-pip-generator" \
+      --output "$pip_gen"
+  fi
+  python3 "$pip_gen" \
+    --runtime="org.kde.Sdk//${runtime_version}" \
+    --output="$deps_prefix" \
+    "hurry-filesize>=0.9" \
+    "keyring>=25.0" \
+    "jeepney" \
+    "requests>=2.32" \
+    "git+https://github.com/simon-weber/gpsoauth@master"
 
   mkdir -p "$OUT/.build"
   rm -rf "$build_dir" "$repo_dir"
