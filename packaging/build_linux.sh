@@ -104,7 +104,7 @@ app_version() {
 build_flatpak() {
   local manifest="$ROOT/packaging/flatpak/io.github.y_samy.RQrive.yml"
   local deps_prefix="$ROOT/packaging/flatpak/python3-deps"
-  local pip_gen="/tmp/flatpak-pip-generator"
+  local pip_gen="/tmp/flatpak-pip-generator.py"
   local build_dir="$OUT/.build/flatpak-build"
   local repo_dir="$OUT/.build/flatpak-repo"
   local app_id="io.github.y_samy.RQrive"
@@ -127,17 +127,25 @@ build_flatpak() {
 
   if [[ ! -f "$pip_gen" ]]; then
     curl --fail --location --retry 3 \
-      "https://raw.githubusercontent.com/flathub/flatpak-builder-tools/master/pip/flatpak-pip-generator" \
+      "https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/pip/flatpak-pip-generator.py" \
       --output "$pip_gen"
   fi
-  python3 "$pip_gen" \
+  local pip_gen_cmd=(python3)
+  if command -v uv >/dev/null 2>&1; then
+    pip_gen_cmd=(uv run --no-project --with requirements-parser python)
+  fi
+  "${pip_gen_cmd[@]}" "$pip_gen" \
     --runtime="org.kde.Sdk//${runtime_version}" \
+    --prefer-wheels=cryptography,pycryptodomex,cffi \
+    --wheel-arches=x86_64 \
     --output="$deps_prefix" \
+    "hatchling" \
+    "poetry-core" \
     "hurry-filesize>=0.9" \
     "keyring>=25.0" \
     "jeepney" \
-    "requests>=2.32" \
-    "git+https://github.com/simon-weber/gpsoauth@master"
+    "pycryptodomex" \
+    "requests>=2.32"
 
   mkdir -p "$OUT/.build"
   rm -rf "$build_dir" "$repo_dir"

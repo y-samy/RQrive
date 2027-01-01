@@ -49,14 +49,14 @@ This folder contains the Flatpak boilerplate for building RQrive as a single-fil
 flatpak-builder --force-clean --repo=build-repo build-dir \
   packaging/flatpak/io.github.y_samy.RQrive.yml
 
-flatpak build-bundle build-repo dist/RQrive-1.2.0-linux-x86_64.flatpak \
+flatpak build-bundle build-repo dist/RQrive-1.3.0-linux-x86_64.flatpak \
   io.github.y_samy.RQrive
 ```
 
 Users install the bundle with:
 
 ```bash
-flatpak install --user RQrive-1.2.0-linux-x86_64.flatpak
+flatpak install --user RQrive-1.3.0-linux-x86_64.flatpak
 ```
 
 ## GPG signing
