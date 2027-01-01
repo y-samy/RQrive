@@ -8,6 +8,15 @@ Users who do not need a standalone executable can run the CLI directly from
 Git with `uvx --from "git+https://github.com/y-samy/RQrive" rqrive-cli` or
 install it with `pip install "rqrive @ git+https://github.com/y-samy/RQrive"`.
 
+On Linux, install the downloaded GUI Flatpak bundle for your user (add Flathub
+first so the `org.kde.Platform//6.11` runtime can be resolved):
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user RQrive-1.2.0-linux-x86_64.flatpak
+flatpak run io.github.y_samy.RQrive
+```
+
 Quick reference:
 
 ```powershell

@@ -132,8 +132,8 @@ def build_runtime(
     )
 
 
-def _merge_chromium_flags(raw: str) -> str:
-    """Merge WebGPU suppression into existing Chromium feature flags safely."""
+def _merge_chromium_flags(raw: str, *, disable_gpu: bool = False) -> str:
+    """Merge WebGPU (and optional GPU) suppression into Chromium flags safely."""
     tokens = raw.split()
 
     def merge_flag(name: str, required: tuple[str, ...]) -> list[str]:
@@ -154,7 +154,42 @@ def _merge_chromium_flags(raw: str) -> str:
 
     tokens = merge_flag("disable-blink-features", ("WebGPU",))
     tokens = merge_flag("disable-features", ("WebGPU",))
+    if disable_gpu:
+        for flag in ("--disable-gpu", "--disable-gpu-compositing"):
+            if flag not in tokens:
+                tokens.append(flag)
     return " ".join(tokens)
+
+
+def _has_accessible_gpu_device() -> bool:
+    """Return True if a usable DRI render node is present on Linux."""
+    if not sys.platform.startswith("linux"):
+        return True
+    dri_dir = Path("/dev/dri")
+    if not dri_dir.is_dir():
+        return False
+    try:
+        return any(
+            entry.name.startswith("renderD") and os.access(entry, os.R_OK | os.W_OK)
+            for entry in dri_dir.iterdir()
+        )
+    except OSError:
+        return False
+
+
+def _should_disable_gpu(settings: SettingsStore, paths: AppPaths) -> tuple[bool, str, Path]:
+    """Decide whether to disable GPU acceleration before QtWebEngine initializes."""
+    sentinel = paths.home / ".gpu_startup_pending"
+    env_disable = os.environ.get("RQRIVE_DISABLE_GPU", "").strip().lower()
+    if env_disable in ("1", "true", "yes", "on"):
+        return True, "RQRIVE_DISABLE_GPU is set", sentinel
+    if not bool(settings.get("hardware_acceleration", True)):
+        return True, "disabled in settings", sentinel
+    if not _has_accessible_gpu_device():
+        return True, "no accessible /dev/dri/renderD* device", sentinel
+    if sentinel.exists():
+        return True, "previous launch did not finish startup with GPU enabled", sentinel
+    return False, "", sentinel
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -163,12 +198,37 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(paths.log_file)
     log.info("Starting %s %s (home=%s)", APP_NAME, __version__, paths.home)
 
+    pre_settings = SettingsStore(paths.settings_file)
+    disable_gpu, disable_reason, gpu_sentinel = _should_disable_gpu(pre_settings, paths)
+    if disable_gpu:
+        log.info("Using CPU/software rendering (%s)", disable_reason)
+        if sys.platform.startswith("linux"):
+            os.environ.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+        try:
+            gpu_sentinel.unlink(missing_ok=True)
+        except OSError:
+            pass
+    else:
+        try:
+            gpu_sentinel.write_text("pending\n", encoding="utf-8")
+        except OSError:
+            pass
+
     # Disable WebGPU in embedded Chromium to avoid noisy context provider
     # failures on systems without a compatible WebGPU backend, and filter
     # known harmless Chromium/Google-page console noise.
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = _merge_chromium_flags(
-        os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", ""),
+        disable_gpu=disable_gpu,
     )
+    if sys.platform.startswith("linux") and not os.environ.get("QTWEBENGINEPROCESS_PATH"):
+        for candidate in (
+            "/app/lib/libexec/QtWebEngineProcess",
+            "/app/libexec/QtWebEngineProcess",
+        ):
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                os.environ["QTWEBENGINEPROCESS_PATH"] = candidate
+                break
     install_qt_message_filter()
 
     # QtWebEngineQuick.initialize() MUST be called before QGuiApplication.
@@ -260,6 +320,15 @@ def main(argv: list[str] | None = None) -> int:
 
     runtime.app.start()
 
+    def _clear_gpu_sentinel() -> None:
+        try:
+            gpu_sentinel.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    if not disable_gpu:
+        QTimer.singleShot(2500, _clear_gpu_sentinel)
+    app.aboutToQuit.connect(_clear_gpu_sentinel)
     app.aboutToQuit.connect(runtime.app.shutdown)
     # Keep Python references alive for the lifetime of the event loop.
     app._rqrive_runtime = runtime  # type: ignore[attr-defined]

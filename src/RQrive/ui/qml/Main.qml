@@ -120,8 +120,13 @@ ApplicationWindow {
         Settings.saveWindowMaximized(wasMaximized)
     }
 
+    Item {
+        id: toolTipHost
+        visible: false
+    }
+
     function applyToolTipTheme() {
-        var tt = ToolTip.toolTip
+        var tt = toolTipHost.ToolTip.toolTip
         if (!tt)
             return
         if (tt.background && tt.background.radius !== undefined) {

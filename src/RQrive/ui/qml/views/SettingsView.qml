@@ -949,6 +949,39 @@ Item {
                             onSelected: function(selected) { Theme.setDensity(selected) }
                         }
                     }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: Theme.colors.border
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: 3
+                            FieldLabel { text: "Hardware acceleration (GPU)" }
+                            FieldHint {
+                                Layout.fillWidth: true
+                                text: "Use GPU acceleration when available for QtWebEngine and UI rendering. Falls back to CPU automatically if no GPU is accessible or after a startup crash. Restart required to apply."
+                            }
+                        }
+                        SegmentedControl {
+                            objectName: "hardwareAccelerationControl"
+                            options: [
+                                { value: "off", label: "Off" },
+                                { value: "on", label: "On" }
+                            ]
+                            value: Settings.hardwareAcceleration ? "on" : "off"
+                            onSelected: function(selected) {
+                                Settings.setHardwareAcceleration(selected === "on")
+                            }
+                        }
+                    }
                 }
             }
 

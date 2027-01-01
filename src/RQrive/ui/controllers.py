@@ -1074,6 +1074,7 @@ class SettingsController(QObject):
     gdocsScreenshotDpiChanged = Signal()
     gdocsScreenshotCompressionChanged = Signal()
     splitDownloadsPageChanged = Signal()
+    hardwareAccelerationChanged = Signal()
     settingsImported = Signal()
     confirmExitRunningDownloadsChanged = Signal()
     exitRunningDownloadActionChanged = Signal()
@@ -1212,6 +1213,18 @@ class SettingsController(QObject):
         stored = bool(self._settings.set("split_downloads_page", bool(value)))
         if old != stored:
             self.splitDownloadsPageChanged.emit()
+        return stored
+
+    @Property(bool, notify=hardwareAccelerationChanged)
+    def hardwareAcceleration(self) -> bool:
+        return bool(self._settings.get("hardware_acceleration", True))
+
+    @Slot(bool, result=bool)
+    def setHardwareAcceleration(self, value: bool) -> bool:
+        old = self.hardwareAcceleration
+        stored = bool(self._settings.set("hardware_acceleration", bool(value)))
+        if old != stored:
+            self.hardwareAccelerationChanged.emit()
         return stored
 
     @Property(str, notify=fileDedupModeChanged)
@@ -1553,6 +1566,7 @@ class SettingsController(QObject):
         old_sc_dpi = self.gdocsScreenshotDpi
         old_sc_comp = self.gdocsScreenshotCompressionQuality
         old_split = self.splitDownloadsPage
+        old_hw_accel = self.hardwareAcceleration
         old_confirm_exit = self.confirmExitRunningDownloads
         old_exit_action = self.exitRunningDownloadAction
 
@@ -1576,6 +1590,7 @@ class SettingsController(QObject):
                 "gdocs_screenshot_compression_quality"
             ],
             "split_downloads_page": defaults["split_downloads_page"],
+            "hardware_acceleration": defaults["hardware_acceleration"],
             "theme_id": defaults["theme_id"],
             "theme_mode": defaults["theme_mode"],
             "density": defaults["density"],
@@ -1620,6 +1635,8 @@ class SettingsController(QObject):
             self.gdocsScreenshotCompressionChanged.emit()
         if self.splitDownloadsPage != old_split:
             self.splitDownloadsPageChanged.emit()
+        if self.hardwareAcceleration != old_hw_accel:
+            self.hardwareAccelerationChanged.emit()
         if self.confirmExitRunningDownloads != old_confirm_exit:
             self.confirmExitRunningDownloadsChanged.emit()
         if self.exitRunningDownloadAction != old_exit_action:
@@ -1677,6 +1694,7 @@ class SettingsController(QObject):
         self.gdocsScreenshotDpiChanged.emit()
         self.gdocsScreenshotCompressionChanged.emit()
         self.splitDownloadsPageChanged.emit()
+        self.hardwareAccelerationChanged.emit()
         self.settingsImported.emit()
         return True
 

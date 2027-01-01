@@ -87,6 +87,7 @@ def default_settings() -> dict[str, Any]:
         "gdocs_screenshot_dpi": 100,
         "gdocs_screenshot_compression_quality": 85,
         "split_downloads_page": False,
+        "hardware_acceleration": True,
         "theme_id": detect_default_theme_id(),
         "theme_mode": "system",
         "density": "comfortable",
@@ -265,6 +266,11 @@ def validate_settings(raw: Any) -> dict[str, Any]:
     split_page = raw.get("split_downloads_page", defaults["split_downloads_page"])
     result["split_downloads_page"] = (
         split_page if isinstance(split_page, bool) else defaults["split_downloads_page"]
+    )
+
+    hw_accel = raw.get("hardware_acceleration", defaults["hardware_acceleration"])
+    result["hardware_acceleration"] = (
+        hw_accel if isinstance(hw_accel, bool) else defaults["hardware_acceleration"]
     )
 
     theme_id = raw.get("theme_id", defaults["theme_id"])

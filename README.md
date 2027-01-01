@@ -129,6 +129,23 @@ uv run rqrive
 The project requires Python 3.14 or newer. `uv` creates/selects the environment
 and installs the app and development extras.
 
+### Install the Linux Flatpak bundle
+
+First, add the Flathub remote for your user (needed so Flatpak can fetch the
+`org.kde.Platform//6.11` runtime if it is not already installed), then install
+the downloaded `.flatpak` bundle:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak install --user RQrive-1.2.0-linux-x86_64.flatpak
+```
+
+Run it with:
+
+```sh
+flatpak run io.github.y_samy.RQrive
+```
+
 ### Run or install the CLI from Git
 
 The base package installs the CLI without PySide6. You can run `rqrive-cli`
