@@ -20,7 +20,8 @@ param(
     [switch]$CliOnly,
     [switch]$Zip,
     [switch]$AllFormats,
-    [switch]$NoClean
+    [switch]$NoClean,
+    [switch]$MarkBuilder
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,9 +31,9 @@ Set-Location $RepoRoot
 $Version = (Select-String -Path (Join-Path $RepoRoot "pyproject.toml") -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
 
 if ($AllFormats) {
-    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -Zip -NoClean:$NoClean
+    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -Zip -NoClean:$NoClean -MarkBuilder:$MarkBuilder
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller portable build failed." }
-    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -OneFile -NoClean:$NoClean
+    & $PSCommandPath -Python $Python -CliOnly:$CliOnly -OneFile -NoClean:$NoClean -MarkBuilder:$MarkBuilder
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller one-file build failed." }
     return
 }
@@ -81,18 +82,19 @@ try {
 }
 
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
+$BuilderSuffix = if ($MarkBuilder) { "-pyinstaller" } else { "" }
 
 if (-not $OneFile) {
     $FolderPath = Join-Path $DistPath $BuildName
     Write-Host "Build finished: $FolderPath\$ExeName" -ForegroundColor Green
     if ($Zip) {
-        $ZipPath = Join-Path $ReleaseDir "$BuildName-$Version-windows-x64-pyinstaller-portable.zip"
+        $ZipPath = Join-Path $ReleaseDir "$BuildName-$Version-windows-x64$BuilderSuffix-portable.zip"
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $FolderPath -DestinationPath $ZipPath -CompressionLevel Optimal
         Write-Host "Zip archive created: $ZipPath" -ForegroundColor Green
     }
 } else {
-    $VersionedExe = Join-Path $ReleaseDir "$BuildName-$Version-pyinstaller-onefile.exe"
+    $VersionedExe = Join-Path $ReleaseDir "$BuildName-$Version$BuilderSuffix-onefile.exe"
     Copy-Item (Join-Path $DistPath $ExeName) $VersionedExe -Force
     Write-Host "Build finished: $VersionedExe" -ForegroundColor Green
 }

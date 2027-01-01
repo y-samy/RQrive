@@ -326,11 +326,16 @@ Additional documentation: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 Both recipes are under `packaging/`:
 
 ```powershell
-# Build versioned portable ZIPs, one-file executables, and the MSI;
-# release assets go to the root of dist/ and intermediates to dist/.build/
+# Build the full Windows set with Nuitka by default:
+# GUI standalone ZIP + MSI + CLI standalone ZIP.
+# Release assets go to the root of dist/ and intermediates to dist/.build/
 .\packaging\build_windows.ps1
 
-# Continue only selected stages, e.g. the CLI backends or MSI plus CLI
+# Select a builder or build both (both adds the builder to artifact names)
+.\packaging\build_windows.ps1 -Builder pyinstaller
+.\packaging\build_windows.ps1 -Builder both
+
+# Continue only selected stages, e.g. CLI standalone or MSI plus CLI
 .\packaging\build_windows.ps1 -Format cli
 .\packaging\build_windows.ps1 -Format msi,cli
 
@@ -348,8 +353,10 @@ Both recipes are under `packaging/`:
 ```
 
 Linux x86_64 container builds (Docker or Podman) are documented in
-[docs/BUILDING.md](docs/BUILDING.md); run `bash packaging/build_linux.sh` for
-all formats, or pass `--format appimage`, `pyinstaller`, `nuitka`, `cli`, or `all`.
+[docs/BUILDING.md](docs/BUILDING.md); run `bash packaging/build_linux.sh` for the
+default Nuitka GUI standalone + AppImage and CLI standalone + onefile set. Pass
+`--builder nuitka|pyinstaller|both` to choose builders and
+`--format all|gui|appimage|cli` to select stages.
 
 See [docs/BUILDING.md](docs/BUILDING.md) for bundling details, QML/QtWebEngine
 pitfalls, icon/version resources, and troubleshooting. Edge-case behavior

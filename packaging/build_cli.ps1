@@ -16,7 +16,8 @@ param(
     [switch]$OneFile,
     [switch]$Zip,
     [switch]$AllFormats,
-    [switch]$NoSync
+    [switch]$NoSync,
+    [switch]$MarkBuilder
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,8 +28,8 @@ if ($OneFile -and $Zip) {
     throw "-Zip packages an onedir/standalone folder and cannot be combined with -OneFile."
 }
 if ($AllFormats) {
-    & $PSCommandPath -Python $Python -OutputDir $OutputDir -Backend $Backend -Zip -NoSync:$NoSync
-    & $PSCommandPath -Python $Python -OutputDir $OutputDir -Backend $Backend -OneFile -NoSync:$NoSync
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -Backend $Backend -Zip -NoSync:$NoSync -MarkBuilder:$MarkBuilder
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -Backend $Backend -OneFile -NoSync:$NoSync -MarkBuilder:$MarkBuilder
     return
 }
 
@@ -64,6 +65,7 @@ $BuildParams = @{
 }
 if ($OneFile) { $BuildParams.OneFile = $true }
 if ($Zip) { $BuildParams.Zip = $true }
+if ($MarkBuilder) { $BuildParams.MarkBuilder = $true }
 
 if ($Backend -eq "PyInstaller") {
     & (Join-Path $PSScriptRoot "build_pyinstaller.ps1") @BuildParams

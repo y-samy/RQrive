@@ -2,30 +2,38 @@
 set -euo pipefail
 
 FORMAT="all"
-NUITKA_MODE="onefile"
+BUILDER="nuitka"
+NUITKA_MODE="standalone"
 ENGINE="auto"
+BUILDER_SET=0
 
 usage() {
   cat <<'USAGE'
 Build Linux x86_64 packages inside an Ubuntu 22.04 container (glibc 2.35).
 
 Usage: bash packaging/build_linux.sh [options]
-  --format appimage|pyinstaller|nuitka|cli|all   Output to create (default: all)
-  --nuitka-mode onefile|standalone               Nuitka output mode (default: onefile)
+  --builder nuitka|pyinstaller|both              Builder to use (default: nuitka)
+  --format all|gui|appimage|cli                  Output to create (default: all)
+  --nuitka-mode standalone|onefile               Nuitka GUI mode (default: standalone)
   --container auto|docker|podman                 Container engine (default: auto)
   -h, --help                                     Show this help
 
+Builders:
+  nuitka       Compile with Nuitka (default)
+  pyinstaller  Bundle with PyInstaller
+  both         Build both and include the builder in artifact names
+
 Formats:
-  appimage     PyInstaller onedir bundle wrapped as an AppImage (GUI only)
-  pyinstaller  PyInstaller onedir tar.gz bundle
-  nuitka       Nuitka onefile executable or standalone tar.gz bundle
-  cli          PyInstaller and Nuitka CLI onefile executables
-  all          GUI formats plus PyInstaller and Nuitka CLI executables
+  all          GUI standalone + AppImage and CLI standalone + onefile executable
+  gui          GUI standalone + AppImage (or Nuitka onefile with --nuitka-mode onefile)
+  appimage     Alias for gui
+  cli          CLI standalone archive + onefile executable
 USAGE
 }
 
 while (($#)); do
   case "$1" in
+    --builder) BUILDER="${2:?missing builder}"; BUILDER_SET=1; shift 2 ;;
     --format) FORMAT="${2:?missing format}"; shift 2 ;;
     --nuitka-mode) NUITKA_MODE="${2:?missing Nuitka mode}"; shift 2 ;;
     --container) ENGINE="${2:?missing container engine}"; shift 2 ;;
@@ -34,8 +42,20 @@ while (($#)); do
   esac
 done
 
+case "$BUILDER" in
+  nuitka|pyinstaller|both) ;;
+  *) echo "Unknown builder: $BUILDER" >&2; exit 2 ;;
+esac
 case "$FORMAT" in
-  appimage|pyinstaller|nuitka|cli|all) ;;
+  all|gui|appimage|cli) ;;
+  nuitka|pyinstaller)
+    if [[ "$BUILDER_SET" == 1 ]]; then
+      echo "Do not combine legacy --format $FORMAT with --builder." >&2
+      exit 2
+    fi
+    BUILDER="$FORMAT"
+    FORMAT="gui"
+    ;;
   *) echo "Unknown format: $FORMAT" >&2; exit 2 ;;
 esac
 case "$NUITKA_MODE" in
@@ -95,4 +115,4 @@ RUN_ARGS+=(--user "$(id -u):$(id -g)")
   --env XDG_CACHE_HOME=/tmp/rqrive-home/.cache \
   --volume "$ROOT:/workspace" \
   --workdir /workspace \
-  "$IMAGE_ID" "$FORMAT" "$NUITKA_MODE"
+  "$IMAGE_ID" "$FORMAT" "$NUITKA_MODE" "$BUILDER"

@@ -28,7 +28,8 @@ param(
     [switch]$Zip,
     [switch]$AllFormats,
     [switch]$Jobs,
-    [int]$JobCount = 0
+    [int]$JobCount = 0,
+    [switch]$MarkBuilder
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,9 +39,9 @@ Set-Location $RepoRoot
 $Version = (Select-String -Path (Join-Path $RepoRoot "pyproject.toml") -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
 
 if ($AllFormats) {
-    & $PSCommandPath -Python $Python -OutputDir $OutputDir -CliOnly:$CliOnly -Zip -Jobs:$Jobs -JobCount $JobCount
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -CliOnly:$CliOnly -Zip -Jobs:$Jobs -JobCount $JobCount -MarkBuilder:$MarkBuilder
     if ($LASTEXITCODE -ne 0) { throw "Nuitka standalone build failed." }
-    & $PSCommandPath -Python $Python -OutputDir $OutputDir -CliOnly:$CliOnly -OneFile -Jobs:$Jobs -JobCount $JobCount
+    & $PSCommandPath -Python $Python -OutputDir $OutputDir -CliOnly:$CliOnly -OneFile -Jobs:$Jobs -JobCount $JobCount -MarkBuilder:$MarkBuilder
     if ($LASTEXITCODE -ne 0) { throw "Nuitka one-file build failed." }
     return
 }
@@ -133,6 +134,7 @@ try {
 
 Write-Host "Build finished under $OutputDir (executable name: $ExeName)" -ForegroundColor Green
 
+$BuilderSuffix = if ($MarkBuilder) { "-nuitka" } else { "" }
 if (($Zip -and -not $OneFile) -or $OneFile) {
     New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
 }
@@ -140,7 +142,7 @@ if ($Zip -and -not $OneFile) {
     $DistFolder = Join-Path $OutputDir "$([IO.Path]::GetFileNameWithoutExtension($SourcePath)).dist"
     if (Test-Path $DistFolder) {
         $Name = if ($CliOnly) { "RQrive-cli" } else { "RQrive" }
-        $ZipName = "$Name-$Version-windows-x64-nuitka-portable.zip"
+        $ZipName = "$Name-$Version-windows-x64$BuilderSuffix-portable.zip"
         $ZipPath = Join-Path $ReleaseDir $ZipName
         if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
         Compress-Archive -Path $DistFolder -DestinationPath $ZipPath -CompressionLevel Optimal
@@ -150,7 +152,7 @@ if ($Zip -and -not $OneFile) {
     }
 }
 if ($OneFile) {
-    $VersionedExe = Join-Path $ReleaseDir ($ExeName -replace '\.exe$', "-$Version-nuitka-onefile.exe")
+    $VersionedExe = Join-Path $ReleaseDir ($ExeName -replace '\.exe$', "-$Version$BuilderSuffix-onefile.exe")
     Copy-Item (Join-Path $OutputDir $ExeName) $VersionedExe -Force
     Write-Host "Versioned executable: $VersionedExe" -ForegroundColor Green
 }

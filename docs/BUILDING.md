@@ -6,29 +6,36 @@ Two recipes are provided:
 
 | Tool | Script | Output options |
 | --- | --- | --- |
-| PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone folder under `dist\.build\pyinstaller\dist\` (default); `-Zip` adds `dist\RQrive-<version>-windows-x64-pyinstaller-portable.zip`; `-OneFile` builds `dist\RQrive-<version>-pyinstaller-onefile.exe` |
-| Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist\.build\nuitka\` (default); add `-Zip` for `dist\RQrive-<version>-windows-x64-nuitka-portable.zip`; `-OneFile` -> `dist\RQrive-<version>-nuitka-onefile.exe` |
+| PyInstaller 6.17+ | `packaging/build_pyinstaller.ps1` | Standalone folder under `dist\.build\pyinstaller\dist\` (default); `-Zip` adds `dist\RQrive-<version>-windows-x64-portable.zip`; `-OneFile` builds `dist\RQrive-<version>-onefile.exe` |
+| Nuitka 2.8+ | `packaging/build_nuitka.ps1` | Standalone folder under `dist\.build\nuitka\` (default); add `-Zip` for `dist\RQrive-<version>-windows-x64-portable.zip`; `-OneFile` -> `dist\RQrive-<version>-onefile.exe` |
 | CLI-only | `packaging/build_cli.ps1` | Prepares `.venv-cli` without PySide6 and builds `RQrive-cli` with PyInstaller (default) or Nuitka; release assets use the same versioned names with the `RQrive-cli` prefix |
 
-Use `packaging/build_windows.ps1` to build portable ZIP and one-file outputs
-with both PyInstaller and Nuitka, plus both CLI backends and the per-user MSI.
-Use `-SkipInstaller` to omit the MSI. Artifact names include version, Windows
-x64, backend, and format. Release assets are written directly to the root of
-`dist/`; build intermediates stay under `dist/.build/`. The MSI is placed
-directly in `dist/` as `dist/RQrive-<version>-windows-x64-per-user.msi`.
+Use `packaging/build_windows.ps1` to build the full Windows release set. With no
+arguments it uses Nuitka (the default) to build the GUI standalone ZIP, the
+per-user MSI, and the CLI standalone ZIP. Use `-Builder pyinstaller` to switch
+builders, or `-Builder both` to build both Nuitka and PyInstaller variants. When
+both builders are selected, artifact names include `-nuitka` or `-pyinstaller`;
+when only one builder is selected, that marker is omitted. Use `-SkipInstaller`
+to omit the MSI. Release assets are written directly to the root of `dist/`;
+build intermediates stay under `dist/.build/`.
 
-Use `-Format` to run only selected parts of the monolithic build, for example
-to continue after a failure without repeating completed stages:
+Use `-Format` to run only selected stages, for example to continue after a
+failure without repeating completed stages:
 
 ```powershell
-.\packaging\build_windows.ps1 -Format cli       # Both CLI backends
-.\packaging\build_windows.ps1 -Format msi,cli   # MSI plus both CLI backends
-.\packaging\build_windows.ps1 -Format nuitka    # GUI Nuitka standalone + onefile
+.\packaging\build_windows.ps1                         # GUI standalone + MSI + CLI standalone
+.\packaging\build_windows.ps1 -Builder pyinstaller    # PyInstaller variants with unmarked names
+.\packaging\build_windows.ps1 -Builder both           # Both builders with marked names
+.\packaging\build_windows.ps1 -Format cli             # Selected builder's CLI standalone
+.\packaging\build_windows.ps1 -Format msi,cli         # MSI plus CLI standalone
+.\packaging\build_windows.ps1 -Format gui             # Selected builder's GUI standalone
 ```
 
-`-Format` accepts `all`, `pyinstaller`, `msi`, `nuitka`, `cli`,
-`pyinstaller-cli`, and `nuitka-cli`. The default is `all`. Stages always run in
-monolithic order, and `msi` reuses an existing PyInstaller payload when present.
+`-Format` accepts `all`, `gui`, `msi`, and `cli`. The default is `all`. Stages
+run in monolithic order (`gui`, `msi`, `cli`), and `msi` reuses the selected
+builder's existing standalone payload when present. Legacy `-Format` values
+`nuitka`, `pyinstaller`, `nuitka-cli`, and `pyinstaller-cli` select the
+corresponding builder and stage when `-Builder` is not given.
 
 Both distribution options are also recorded under `[tool.rqrive.packaging]` in
 `pyproject.toml`:
@@ -60,9 +67,13 @@ uv sync --group desktop --group dev --extra packaging
   `winget install --id Microsoft.DotNet.SDK.8 --exact`. The WiX SDK restores
   from NuGet during `dotnet build`; installing the separate WiX CLI with winget
   does not install the .NET SDK required by this project.
-  `packaging/build_msi.ps1 -NoBuild` packages an existing
-  `dist/.build/pyinstaller/dist/RQrive` payload; without that switch, it builds
-  the PyInstaller payload first. The named MSI is copied to the root of `dist/`.
+  `packaging/build_msi.ps1 -NoBuild` packages an existing standalone payload.
+  It uses the Nuitka payload at `dist/.build/nuitka/entrypoint.dist` by default
+  and the PyInstaller payload at `dist/.build/pyinstaller/dist/RQrive` with
+  `-Backend PyInstaller`. Without `-NoBuild`, it builds the selected backend's
+  standalone payload first. The named MSI is copied to the root of `dist/`;
+  when both builders are selected by the monolith, the filename includes
+  `-nuitka` or `-pyinstaller`.
 - **Nuitka compiler:** Nuitka needs a C compiler. On Windows, use Visual Studio
   Build Tools with the **Desktop development with C++** workload and build from
   an x64 Native Tools command prompt to use MSVC. Alternatively, Nuitka can
@@ -79,22 +90,38 @@ manylinux 2.34 image. The container build supports Docker or Podman and writes
 artifacts to `dist/` as the invoking user. CLI artifacts are included in the
 monolithic `all` build. Intermediate files live under `dist/.build/`.
 
+`packaging/build_linux.sh` uses Nuitka by default. The default `all` build
+creates, for each selected builder:
+
+- GUI: standalone archive and AppImage
+- CLI: standalone archive and onefile executable
+
 ```sh
-bash packaging/build_linux.sh                         # All GUI and CLI releases
-bash packaging/build_linux.sh --format pyinstaller   # PyInstaller tar.gz
-bash packaging/build_linux.sh --format nuitka        # Nuitka one-file executable
-bash packaging/build_linux.sh --format nuitka --nuitka-mode standalone
-bash packaging/build_linux.sh --format cli            # CLI PyInstaller and Nuitka executables
-bash packaging/build_linux.sh --format all
+bash packaging/build_linux.sh                         # Nuitka GUI standalone + AppImage and CLI standalone + onefile
+bash packaging/build_linux.sh --builder pyinstaller   # Same outputs with PyInstaller
+bash packaging/build_linux.sh --builder both          # Both builders with marked names
+bash packaging/build_linux.sh --format gui            # GUI standalone + AppImage only
+bash packaging/build_linux.sh --format appimage       # Same as --format gui
+bash packaging/build_linux.sh --format cli            # CLI standalone + onefile only
+bash packaging/build_linux.sh --nuitka-mode onefile   # Nuitka GUI onefile instead of standalone + AppImage
 ```
 
-The AppImage and onefile executables are placed directly in `dist/` with
-executable permissions. Portable PyInstaller and Nuitka standalone bundles are
-tar.gz archives.
+When only one builder is selected, artifact names omit the builder marker. With
+`--builder both`, names include `-nuitka` or `-pyinstaller`, for example
+`RQrive-<version>-linux-x86_64-nuitka-standalone.tar.gz`,
+`RQrive-<version>-linux-x86_64-nuitka.AppImage`, and
+`RQrive-cli-<version>-linux-x86_64-nuitka-onefile`. Single-builder names are
+`RQrive-<version>-linux-x86_64-standalone.tar.gz` for Nuitka (PyInstaller uses
+`-portable.tar.gz`), `RQrive-<version>-linux-x86_64.AppImage`,
+`RQrive-cli-<version>-linux-x86_64-standalone.tar.gz` for Nuitka (PyInstaller
+uses `-portable.tar.gz`), and
+`RQrive-cli-<version>-linux-x86_64-onefile`. Legacy `--format nuitka` and
+`--format pyinstaller` select that builder and the GUI format when `--builder`
+is not given.
 
-The AppImage wraps the PyInstaller onedir bundle. The bundle includes Qt's XCB
-and Wayland platform plugins, so Qt can use native Wayland or X11/XWayland in
-the same artifact. The Nuitka binary is a separate option; it still uses the
+The AppImage wraps the selected builder's GUI standalone output. The PyInstaller
+bundle includes Qt's XCB and Wayland platform plugins, so Qt can use native
+Wayland or X11/XWayland in the same artifact. The Nuitka binary still uses the
 host glibc dynamically and is not statically linked. AppImage also relies on
 the target system's glibc and graphics-driver interfaces. Test the output on
 the oldest intended glibc target and on both Wayland and X11 sessions before
