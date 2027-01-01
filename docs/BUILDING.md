@@ -257,5 +257,13 @@ Key flags:
 - Regenerate the multi-resolution Windows icon with
   `uv run --group desktop python packaging/generate_ico.py`. The PyInstaller
   spec and Nuitka script use `packaging/rqrive.ico`.
-- PyInstaller version info: `packaging/version_info.txt` (update versions there
-  and in `pyproject.toml` / `src/RQrive/__init__.py` together).
+- Update the version everywhere at once with `packaging/set_version.py`:
+  ```sh
+  uv run python packaging/set_version.py 1.2.3
+  uv run python packaging/set_version.py 1.2.3 --dry-run
+  ```
+  It updates `pyproject.toml`, `src/RQrive/__init__.py`,
+  `packaging/version_info.txt` (both numeric tuples and string fields),
+  `packaging/windows-installer/RQrive.wixproj`,
+  `packaging/flatpak/io.github.y_samy.RQrive.metainfo.xml`, and the bundle
+  examples in `packaging/flatpak/README.md`.
