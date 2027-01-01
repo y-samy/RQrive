@@ -68,6 +68,7 @@ hiddenimports += [
 # Linux container may only discover the XCB plugin, so explicitly collect the
 # Qt Wayland plugins as well when they are provided by the PySide wheel.
 if sys.platform == "linux":
+    hiddenimports.append("PySide6.QtDBus")
     from PySide6.QtCore import QLibraryInfo
 
     qt_plugin_dir = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))

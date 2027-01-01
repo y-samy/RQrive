@@ -151,7 +151,9 @@ ApplicationWindow {
         geometryReady = true
         if (!wasMaximized)
             geometrySaveTimer.restart()
+        App.setWindowActive(window.active)
     }
+    onActiveChanged: App.setWindowActive(window.active)
     onClosing: function(close) {
         saveWindowGeometry()
         if (quitBypass || Downloads.activeCount === 0)

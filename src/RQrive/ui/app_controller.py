@@ -14,6 +14,12 @@ from PySide6.QtCore import Property, QEvent, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from .. import __version__
+from ..taskbar import (
+    TaskbarController,
+    TaskbarStatus,
+    create_gui_taskbar,
+    resolve_gui_state,
+)
 from .controllers import (
     DownloadsController,
     LoginController,
@@ -57,6 +63,8 @@ class AppController(QObject):
         settings: SettingsController,
         theme: ThemeManager,
         parent: QObject | None = None,
+        taskbar: Any | None = None,
+        taskbar_backend: Any | None = None,
     ):
         super().__init__(parent)
         self._paths = paths
@@ -67,6 +75,15 @@ class AppController(QObject):
         self._theme = theme
         self._started = False
         self._focus_filter: _TextInputFocusFilter | None = None
+        self._failed_since_viewed = False
+        self._failure_attention_sent = False
+        self._window_active = False
+        if taskbar is not None:
+            self._taskbar = taskbar
+        elif taskbar_backend is not None:
+            self._taskbar = TaskbarController(taskbar_backend)
+        else:
+            self._taskbar = create_gui_taskbar()
         app = QGuiApplication.instance()
         if app is not None:
             self._focus_filter = _TextInputFocusFilter(self)
@@ -80,9 +97,12 @@ class AppController(QObject):
         self._accounts.refreshFinished.connect(self._on_refresh_finished)
         self._downloads.jobCompleted.connect(self._on_job_completed)
         self._downloads.jobFailed.connect(self._on_job_failed)
+        self._downloads.jobsChanged.connect(self._refresh_taskbar)
+        self._downloads.statsChanged.connect(self._refresh_taskbar)
         self._settings.concurrencyChanged.connect(
             self._downloads.sync_concurrency_from_settings
         )
+        self._refresh_taskbar()
 
     # ------------------------------------------------------------- properties
     @Property(str, constant=True)
@@ -138,8 +158,58 @@ class AppController(QObject):
                 except Exception:
                     pass
             self._focus_filter = None
+        try:
+            self._taskbar.close()
+        except Exception:
+            log.exception("Error while closing taskbar integration")
         self._accounts.shutdown()
         self._downloads.shutdown()
+
+    # ------------------------------------------------------------- taskbar
+    @Slot()
+    def _refresh_taskbar(self) -> None:
+        taskbar = getattr(self, "_taskbar", None)
+        if taskbar is None:
+            return
+        try:
+            snapshots = self._downloads.model.snapshots()
+            state = resolve_gui_state(
+                snapshots,
+                failed_since_viewed=self._failed_since_viewed,
+            )
+            taskbar.apply(state)
+            if (
+                state.status == TaskbarStatus.ERROR
+                and not self._failure_attention_sent
+            ):
+                taskbar.request_attention()
+                self._failure_attention_sent = True
+        except Exception:
+            log.exception("Could not update taskbar state")
+
+    @Slot(bool)
+    def setWindowActive(self, active: bool) -> None:
+        self._window_active = bool(active)
+        if not self._window_active:
+            return
+        if self._failed_since_viewed:
+            self.noteAppViewed()
+        else:
+            self._refresh_taskbar()
+        # The QML window only exists after the controller is created. Re-apply
+        # the current state now so platforms that need a window handle (Windows)
+        # catch up with jobs that were already present at startup.
+        refresh = getattr(getattr(self, "_taskbar", None), "refresh", None)
+        if callable(refresh):
+            refresh()
+
+    @Slot()
+    def noteAppViewed(self) -> None:
+        if not self._failed_since_viewed:
+            return
+        self._failed_since_viewed = False
+        self._failure_attention_sent = False
+        self._refresh_taskbar()
 
     # ------------------------------------------------------------------- slots
     @Slot(str, result=bool)
@@ -196,3 +266,8 @@ class AppController(QObject):
     @Slot(str, str, str)
     def _on_job_failed(self, job_id: str, title: str, error: str) -> None:
         log.warning("Download %s failed (%s): %s", job_id, title, error)
+        if self._window_active:
+            return
+        self._failed_since_viewed = True
+        self._failure_attention_sent = False
+        self._refresh_taskbar()

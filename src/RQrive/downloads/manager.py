@@ -353,6 +353,7 @@ class DownloadManager:
         gdocs_screenshot_fallback: bool | None = None,
         gdocs_screenshot_dpi: int | None = None,
         gdocs_screenshot_compression_quality: int | None = None,
+        gdocs_fallback_item_ids: list[str] | None = None,
         selected_paths: list[str] | None = None,
         start_paused: bool = False,
     ) -> dict[str, Any]:
@@ -401,6 +402,11 @@ class DownloadManager:
             if selected_paths is not None
             else None
         )
+        fallback_item_ids: list[str] = []
+        for raw_item_id in gdocs_fallback_item_ids or []:
+            item_id = str(raw_item_id or "").strip()
+            if item_id and item_id not in fallback_item_ids:
+                fallback_item_ids.append(item_id)
 
         with self._lock:
             job_id = uuid.uuid4().hex[:12]
@@ -429,6 +435,7 @@ class DownloadManager:
                 gdocs_screenshot_compression_quality=google_opts[
                     "gdocs_screenshot_compression_quality"
                 ],
+                gdocs_fallback_item_ids=fallback_item_ids,
                 selected_paths=selection,
                 created_at=self._wall_clock(),
                 status=JobStatus.PAUSED if start_paused else JobStatus.QUEUED,
@@ -456,6 +463,19 @@ class DownloadManager:
             if not isinstance(record, dict):
                 continue
             try:
+                fallback_item_ids: list[str] = []
+                raw_ids = record.get("gdocsFallbackItemIds")
+                if isinstance(raw_ids, list):
+                    fallback_item_ids.extend(str(value) for value in raw_ids if value)
+                raw_items = record.get("items")
+                if isinstance(raw_items, list):
+                    for raw_item in raw_items:
+                        if (
+                            isinstance(raw_item, dict)
+                            and raw_item.get("gdocsFallback") is True
+                            and raw_item.get("itemId")
+                        ):
+                            fallback_item_ids.append(str(raw_item["itemId"]))
                 snap = self.add_job(
                     str(record.get("sourceInput", "")),
                     account_id=str(record.get("accountId", "")),
@@ -475,6 +495,7 @@ class DownloadManager:
                     gdocs_screenshot_fallback=record.get("gdocsScreenshotFallback"),
                     gdocs_screenshot_dpi=record.get("gdocsScreenshotDpi"),
                     gdocs_screenshot_compression_quality=record.get("gdocsScreenshotCompressionQuality"),
+                    gdocs_fallback_item_ids=fallback_item_ids,
                     selected_paths=record.get("selectedPaths") if record.get("hasSelection") else None,
                     start_paused=True,
                 )
@@ -632,6 +653,10 @@ class DownloadManager:
         with self._lock:
             job = self._jobs.get(job_id)
             return job.to_snapshot() if job is not None else None
+
+    def job_snapshot(self, job_id: str) -> dict[str, Any] | None:
+        """Alias used by the CLI polling loop."""
+        return self.get_snapshot(job_id)
 
     def snapshots(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -1411,6 +1436,7 @@ class DownloadManager:
                     return False
                 if self._abort_kind_locked(job) is not None:
                     raise DownloadAborted("aborted before resolution committed")
+                self._apply_persisted_fallback_items_locked(job, items)
                 target_dir, skip = resolve_collision(
                     destination / root_name,
                     policy,
@@ -1477,6 +1503,7 @@ class DownloadManager:
                 return False
             if self._abort_kind_locked(job) is not None:
                 raise DownloadAborted("aborted before resolution committed")
+            self._apply_persisted_fallback_items_locked(job, items)
             job.kind = "file"
             job.title = root.name or safe_name
             job.items = items
@@ -1487,6 +1514,18 @@ class DownloadManager:
             self._recalc_locked(job)
             self._emit_job_locked("job_updated", job)
         return True
+
+    # =============================================================== fallback helpers
+    @staticmethod
+    def _apply_persisted_fallback_items_locked(
+        job: DownloadJob, items: list[DownloadItem]
+    ) -> None:
+        if not job.gdocs_fallback_item_ids:
+            return
+        wanted = set(job.gdocs_fallback_item_ids)
+        for entry in items:
+            if entry.item_id in wanted and entry.is_google_native:
+                entry.gdocs_fallback = True
 
     # =============================================================== dedup helpers
     def _dedup_source_path(self, job: DownloadJob, item: DownloadItem) -> Path | None:
@@ -1651,6 +1690,8 @@ class DownloadManager:
                 self._emit_job_locked("job_updated", job)
                 return "item_paused"
 
+            self._restore_fallback_export_fields_locked(job_id, item)
+
             policy = job.collision_policy
             if not item.local_path:
                 if job.kind == "folder":
@@ -1687,7 +1728,9 @@ class DownloadManager:
                 return "failed"
 
             is_export = bool(item.export_mime_type)
-            screenshot_fallback_enabled = bool(job.gdocs_screenshot_fallback)
+            screenshot_fallback_enabled = (
+                bool(job.gdocs_screenshot_fallback) or item.gdocs_fallback
+            )
             screenshot_dpi = int(job.gdocs_screenshot_dpi)
             screenshot_compression = int(job.gdocs_screenshot_compression_quality)
 
@@ -1849,7 +1892,7 @@ class DownloadManager:
             except PermanentDriveError as exc:
                 if (
                     is_export
-                    and item.mime_type == GDOCS_MIME
+                    and (item.mime_type == GDOCS_MIME or item.gdocs_fallback)
                     and exc.status_code in (403, 404)
                     and screenshot_fallback_enabled
                 ):
@@ -2105,6 +2148,74 @@ class DownloadManager:
                 self._emit_job_locked("job_updated", job)
             return abort
 
+    def _restore_fallback_export_fields_locked(
+        self, job_id: str, item: DownloadItem
+    ) -> None:
+        """Restore the primary export target before retrying a fallback item."""
+        if not item.fallback_original_active:
+            return
+        if item.local_path:
+            self._unreserve_item_locked(job_id, Path(item.local_path))
+            item.local_path = ""
+        item.name = item.fallback_original_name
+        item.mime_type = item.fallback_original_mime_type
+        item.export_mime_type = item.fallback_original_export_mime_type
+        item.export_extension = item.fallback_original_export_extension
+        item.fallback_original_active = False
+        item.fallback_original_name = ""
+        item.fallback_original_mime_type = ""
+        item.fallback_original_export_mime_type = ""
+        item.fallback_original_export_extension = ""
+        job = self._jobs.get(job_id)
+        if job is not None:
+            if job.kind == "file" and job.fallback_original_title:
+                job.title = job.fallback_original_title
+            job.fallback_original_title = ""
+
+    def _fallback_abort_result(
+        self, job_id: str, item: DownloadItem, part_path: Path
+    ) -> str | None:
+        """Resolve a paused/canceled fallback capture without failing the item."""
+        self._remove_file_quietly(part_path)
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return "canceled"
+            job_abort = self._abort_kind_locked(job)
+            if job_abort == "cancel" or (
+                job_abort is None
+                and (item.cancel_requested or item.status == ITEM_CANCELED)
+            ):
+                abort_kind = "cancel"
+            elif job_abort == "pause" or (
+                job_abort is None
+                and (item.pause_requested or item.status == ITEM_PAUSED)
+            ):
+                abort_kind = "pause"
+            else:
+                return None
+            job.pages_done = 0
+            job.pages_total = 0
+            if abort_kind == "cancel":
+                item.status = ITEM_CANCELED
+                item.cancel_requested = False
+                item.pause_requested = False
+                item.downloaded = 0
+                result = "canceled" if job_abort == "cancel" else "item_canceled"
+            elif job_abort == "pause":
+                item.status = ITEM_PENDING
+                item.pause_requested = False
+                item.cancel_requested = False
+                result = "paused"
+            else:
+                item.status = ITEM_PAUSED
+                item.pause_requested = False
+                item.cancel_requested = False
+                result = "item_paused"
+            self._recalc_locked(job)
+            self._emit_job_locked("job_updated", job)
+            return result
+
     def _run_screenshot_fallback(
         self,
         job_id: str,
@@ -2115,16 +2226,23 @@ class DownloadManager:
         dpi: int,
         compression: int,
         abort_cb: Callable[[], bool],
-        export_error: PermanentDriveError,
+        export_error: PermanentDriveError | None,
     ) -> str:
         """Attempt read-only Google Doc screenshot-to-PDF fallback."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return "canceled"
+            item.gdocs_fallback = True
+            if item.item_id and item.item_id not in job.gdocs_fallback_item_ids:
+                job.gdocs_fallback_item_ids.append(item.item_id)
         runner = self._screenshot_fallback
         if runner is None:
-            return self._mark_item_failed(
-                job_id,
-                item,
-                f"{export_error} Screenshot fallback is enabled, but no browser capture runner is available.",
-            )
+            if export_error is not None:
+                message = f"{export_error} Screenshot fallback is enabled, but no browser capture runner is available."
+            else:
+                message = "Screenshot fallback is enabled, but no browser capture runner is available."
+            return self._mark_item_failed(job_id, item, message)
         # Screenshot fallback always outputs a PDF even when the primary export
         # format was .docx/.odt/etc.
         if target.suffix.lower() != ".pdf":
@@ -2145,6 +2263,14 @@ class DownloadManager:
             job = self._jobs.get(job_id)
             if job is None:
                 return "canceled"
+            if not item.fallback_original_active:
+                item.fallback_original_active = True
+                item.fallback_original_name = item.name
+                item.fallback_original_mime_type = item.mime_type
+                item.fallback_original_export_mime_type = item.export_mime_type
+                item.fallback_original_export_extension = item.export_extension
+                if job.kind == "file":
+                    job.fallback_original_title = job.title
             item.name = target.name
             item.mime_type = "application/pdf"
             item.export_mime_type = "application/pdf"
@@ -2159,6 +2285,10 @@ class DownloadManager:
                 job.destination_path = str(target)
             self._recalc_locked(job)
             self._emit_job_locked("job_updated", job)
+
+        aborted = self._fallback_abort_result(job_id, item, part_path)
+        if aborted is not None:
+            return aborted
 
         def on_page_progress(current: int, total: int) -> None:
             with self._lock:
@@ -2202,31 +2332,39 @@ class DownloadManager:
                 item.item_id, url, script, target, abort_cb, **extra_kwargs
             )
         except DownloadAborted:
-            self._remove_file_quietly(part_path)
+            aborted = self._fallback_abort_result(job_id, item, part_path)
+            if aborted is not None:
+                return aborted
             with self._lock:
                 job = self._jobs.get(job_id)
                 if job is not None:
-                    abort = self._abort_kind_locked(job)
-                    item.status = ITEM_CANCELED if abort == "cancel" else ITEM_PENDING
+                    item.status = ITEM_PENDING
+                    item.pause_requested = False
                     job.pages_done = 0
                     job.pages_total = 0
                     self._recalc_locked(job)
                     self._emit_job_locked("job_updated", job)
-                    return "canceled" if abort == "cancel" else "paused"
+                    return "paused"
             return "canceled"
         except Exception as exc:  # noqa: BLE001
+            aborted = self._fallback_abort_result(job_id, item, part_path)
+            if aborted is not None:
+                return aborted
             self._remove_file_quietly(part_path)
             with self._lock:
                 job = self._jobs.get(job_id)
                 if job is not None:
                     job.pages_done = 0
                     job.pages_total = 0
-            return self._mark_item_failed(
-                job_id,
-                item,
-                f"Export blocked ({export_error}); screenshot fallback failed: {exc}",
-            )
+            if export_error is not None:
+                message = f"Export blocked ({export_error}); screenshot fallback failed: {exc}"
+            else:
+                message = f"Screenshot fallback failed: {exc}"
+            return self._mark_item_failed(job_id, item, message)
 
+        aborted = self._fallback_abort_result(job_id, item, part_path)
+        if aborted is not None:
+            return aborted
         self._remove_file_quietly(part_path)
         size = int(result_size) if result_size is not None else 0
         if size <= 0 and target.exists():

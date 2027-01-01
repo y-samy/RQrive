@@ -157,6 +157,12 @@ class DownloadItem:
     shortcut_formats: list[str] = field(default_factory=list)
     export_mime_type: str = ""
     export_extension: str = ""
+    gdocs_fallback: bool = False
+    fallback_original_active: bool = False
+    fallback_original_name: str = ""
+    fallback_original_mime_type: str = ""
+    fallback_original_export_mime_type: str = ""
+    fallback_original_export_extension: str = ""
     pause_requested: bool = False
     cancel_requested: bool = False
 
@@ -186,6 +192,12 @@ class DownloadItem:
             shortcut_formats=list(self.shortcut_formats),
             export_mime_type=self.export_mime_type,
             export_extension=self.export_extension,
+            gdocs_fallback=self.gdocs_fallback,
+            fallback_original_active=self.fallback_original_active,
+            fallback_original_name=self.fallback_original_name,
+            fallback_original_mime_type=self.fallback_original_mime_type,
+            fallback_original_export_mime_type=self.fallback_original_export_mime_type,
+            fallback_original_export_extension=self.fallback_original_export_extension,
             pause_requested=self.pause_requested,
             cancel_requested=self.cancel_requested,
         )
@@ -220,6 +232,7 @@ class DownloadItem:
             "dedupIsDirectory": self.dedup_is_directory,
             "exportMimeType": self.export_mime_type,
             "exportExtension": self.export_extension,
+            "gdocsFallback": self.gdocs_fallback,
             "isUnsupported": self.status == ITEM_UNSUPPORTED,
         }
 
@@ -262,6 +275,8 @@ class DownloadJob:
     gdocs_screenshot_fallback: bool = False
     gdocs_screenshot_dpi: int = 100
     gdocs_screenshot_compression_quality: int = 75
+    gdocs_fallback_item_ids: list[str] = field(default_factory=list)
+    fallback_original_title: str = ""
     selected_paths: list[str] | None = None
     notes: list[str] = field(default_factory=list)
     created_at: float = 0.0
@@ -308,6 +323,8 @@ class DownloadJob:
             gdocs_screenshot_fallback=self.gdocs_screenshot_fallback,
             gdocs_screenshot_dpi=self.gdocs_screenshot_dpi,
             gdocs_screenshot_compression_quality=self.gdocs_screenshot_compression_quality,
+            gdocs_fallback_item_ids=list(self.gdocs_fallback_item_ids),
+            fallback_original_title=self.fallback_original_title,
             selected_paths=list(self.selected_paths)
             if self.selected_paths is not None
             else None,
@@ -491,6 +508,13 @@ class DownloadJob:
             "fileDedupShortcutKind": self.file_dedup_shortcut_kind,
             "folderDedupMode": self.folder_dedup_mode,
             "folderDedupShortcutKind": self.folder_dedup_shortcut_kind,
+            "gdocsExportFormat": self.gdocs_export_format,
+            "gsheetsExportFormat": self.gsheets_export_format,
+            "gslidesExportFormat": self.gslides_export_format,
+            "gdocsScreenshotFallback": self.gdocs_screenshot_fallback,
+            "gdocsScreenshotDpi": self.gdocs_screenshot_dpi,
+            "gdocsScreenshotCompressionQuality": self.gdocs_screenshot_compression_quality,
+            "gdocsFallbackItemIds": list(self.gdocs_fallback_item_ids),
             "selectedPaths": list(self.selected_paths)
             if self.selected_paths is not None
             else [],
@@ -571,6 +595,13 @@ SNAPSHOT_ROLES = (
     "fileDedupShortcutKind",
     "folderDedupMode",
     "folderDedupShortcutKind",
+    "gdocsExportFormat",
+    "gsheetsExportFormat",
+    "gslidesExportFormat",
+    "gdocsScreenshotFallback",
+    "gdocsScreenshotDpi",
+    "gdocsScreenshotCompressionQuality",
+    "gdocsFallbackItemIds",
     "selectedPaths",
     "hasSelection",
     "notes",

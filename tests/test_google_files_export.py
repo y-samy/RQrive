@@ -195,7 +195,7 @@ def test_readonly_google_doc_routes_403_to_screenshot_fallback(tmp_path: Path):
         doc_id, url, script, target = captured[0]
         assert doc_id == item_id
         assert f"/document/d/{item_id}/preview" in url
-        assert "window.__RQRIVE_DPI = 200;" in script
+        assert "window.__RQRIVE_SOURCE_QUALITY = 200;" in script
         assert "window.__RQRIVE_QUALITY = 90;" in script
         assert target == dest / "Locked Doc.pdf"
         assert target.read_bytes() == b"%PDF-1.4 screenshot"
@@ -310,6 +310,277 @@ def test_screenshot_fallback_reports_page_progress_in_snapshot(tmp_path: Path):
         assert "Capturing page 2 of 4" in mid_updates[0]["detailText"]
     finally:
         manager.shutdown(wait=True)
+
+
+def test_failed_screenshot_fallback_retry_tries_export_then_fallback(
+    tmp_path: Path,
+):
+    item_id = "doc_retry_fb1"
+    client = _FakeExportClient(
+        items={item_id: DriveItem(id=item_id, name="Locked Doc", mime_type=GDOCS_MIME)},
+        export_error=PermanentDriveError("Export forbidden.", status_code=403),
+    )
+    calls: list[Path] = []
+
+    def runner(doc_id: str, url: str, script: str, target: Path, abort_cb) -> int:
+        calls.append(target)
+        if len(calls) == 1:
+            raise RuntimeError("capture failed")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = b"%PDF-1.4 retried"
+        target.write_bytes(payload)
+        return len(payload)
+
+    manager = DownloadManager(
+        lambda _account_id: client,
+        options=ManagerOptions(gdocs_screenshot_fallback=True),
+        screenshot_fallback=runner,
+    )
+    try:
+        dest = tmp_path / "out"
+        job = manager.add_job(
+            f"https://docs.google.com/document/d/{item_id}/edit",
+            account_id="acct_1",
+            destination=str(dest),
+        )
+        assert manager.wait_for_idle(5.0)
+        failed = manager.get_snapshot(job["id"])
+        assert failed is not None
+        assert failed["status"] == "failed"
+        assert failed["gdocsScreenshotFallback"] is True
+        assert failed["gdocsFallbackItemIds"] == [item_id]
+        assert failed["items"][0]["gdocsFallback"] is True
+        initial_exports = len(client.export_calls)
+
+        assert manager.retry(job["id"]) is True
+        assert manager.wait_for_idle(5.0)
+        done = manager.get_snapshot(job["id"])
+        assert done is not None
+        assert done["status"] == "completed"
+        assert len(calls) == 2
+        assert len(client.export_calls) == initial_exports + 1
+        assert (dest / "Locked Doc.pdf").read_bytes() == b"%PDF-1.4 retried"
+    finally:
+        manager.shutdown(wait=True)
+
+
+def test_failed_screenshot_fallback_retry_succeeds_with_export_first(
+    tmp_path: Path,
+):
+    item_id = "doc_retry_fb2"
+    client = _FakeExportClient(
+        items={item_id: DriveItem(id=item_id, name="Locked Doc", mime_type=GDOCS_MIME)},
+        export_error=PermanentDriveError("Export forbidden.", status_code=403),
+    )
+    calls: list[Path] = []
+
+    def runner(doc_id: str, url: str, script: str, target: Path, abort_cb) -> int:
+        calls.append(target)
+        raise RuntimeError("capture failed")
+
+    manager = DownloadManager(
+        lambda _account_id: client,
+        options=ManagerOptions(gdocs_screenshot_fallback=True),
+        screenshot_fallback=runner,
+    )
+    try:
+        dest = tmp_path / "out"
+        job = manager.add_job(
+            f"https://docs.google.com/document/d/{item_id}/edit",
+            account_id="acct_1",
+            destination=str(dest),
+        )
+        assert manager.wait_for_idle(5.0)
+        failed = manager.get_snapshot(job["id"])
+        assert failed is not None
+        assert failed["status"] == "failed"
+        assert failed["items"][0]["name"] == "Locked Doc.pdf"
+        initial_exports = len(client.export_calls)
+        client.export_error = None
+
+        assert manager.retry(job["id"]) is True
+        assert manager.wait_for_idle(5.0)
+        done = manager.get_snapshot(job["id"])
+        assert done is not None
+        assert done["status"] == "completed"
+        assert done["title"] == "Locked Doc"
+        assert done["items"][0]["name"] == "Locked Doc.docx"
+        assert len(calls) == 1
+        assert len(client.export_calls) == initial_exports + 1
+        assert (dest / "Locked Doc.docx").read_bytes() == b"exported"
+        assert not (dest / "Locked Doc.pdf").exists()
+    finally:
+        manager.shutdown(wait=True)
+
+
+def test_pause_during_screenshot_capture_cancels_and_resume_uses_fallback(
+    tmp_path: Path,
+):
+    import threading
+    import time
+
+    from RQrive.drive.errors import DownloadAborted
+
+    item_id = "doc_pause_fb1"
+    client = _FakeExportClient(
+        items={item_id: DriveItem(id=item_id, name="Locked Doc", mime_type=GDOCS_MIME)},
+        export_error=PermanentDriveError("Export forbidden.", status_code=403),
+    )
+    started = threading.Event()
+    canceled = threading.Event()
+    calls: list[Path] = []
+
+    def runner(doc_id: str, url: str, script: str, target: Path, abort_cb) -> int:
+        calls.append(target)
+        if len(calls) == 1:
+            started.set()
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                if abort_cb():
+                    canceled.set()
+                    raise DownloadAborted("capture canceled")
+                time.sleep(0.01)
+            raise AssertionError("capture was not canceled")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = b"%PDF-1.4 resumed"
+        target.write_bytes(payload)
+        return len(payload)
+
+    manager = DownloadManager(
+        lambda _account_id: client,
+        options=ManagerOptions(
+            gdocs_screenshot_fallback=True,
+            gdocs_screenshot_dpi=180,
+            gdocs_screenshot_compression_quality=88,
+        ),
+        screenshot_fallback=runner,
+    )
+    try:
+        dest = tmp_path / "out"
+        job = manager.add_job(
+            f"https://docs.google.com/document/d/{item_id}/edit",
+            account_id="acct_1",
+            destination=str(dest),
+        )
+        assert started.wait(5.0)
+        assert manager.pause(job["id"]) is True
+        assert canceled.wait(5.0)
+        assert manager.wait_for_idle(5.0)
+        paused = manager.get_snapshot(job["id"])
+        assert paused is not None
+        assert paused["status"] == "paused"
+        assert paused["items"][0]["status"] == "paused"
+        assert paused["gdocsScreenshotFallback"] is True
+        assert paused["gdocsScreenshotDpi"] == 180
+        assert paused["gdocsScreenshotCompressionQuality"] == 88
+        assert paused["gdocsFallbackItemIds"] == [item_id]
+        recoverable = manager.export_recoverable()
+        assert len(recoverable) == 1
+        assert recoverable[0]["gdocsScreenshotFallback"] is True
+        assert recoverable[0]["gdocsFallbackItemIds"] == [item_id]
+
+        initial_exports = len(client.export_calls)
+        assert manager.resume(job["id"]) is True
+        assert manager.wait_for_idle(5.0)
+        done = manager.get_snapshot(job["id"])
+        assert done is not None
+        assert done["status"] == "completed"
+        assert len(calls) == 2
+        assert len(client.export_calls) == initial_exports + 1
+        assert (dest / "Locked Doc.pdf").read_bytes() == b"%PDF-1.4 resumed"
+    finally:
+        manager.shutdown(wait=True)
+
+
+def test_restored_fallback_job_remembers_options_and_route(tmp_path: Path):
+    import json
+    import threading
+    import time
+
+    from RQrive.drive.errors import DownloadAborted
+
+    item_id = "doc_restore_fb1"
+    client = _FakeExportClient(
+        items={item_id: DriveItem(id=item_id, name="Locked Doc", mime_type=GDOCS_MIME)},
+        export_error=PermanentDriveError("Export forbidden.", status_code=403),
+    )
+    started = threading.Event()
+    canceled = threading.Event()
+
+    def pause_runner(doc_id: str, url: str, script: str, target: Path, abort_cb) -> int:
+        started.set()
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            if abort_cb():
+                canceled.set()
+                raise DownloadAborted("capture canceled")
+            time.sleep(0.01)
+        raise AssertionError("capture was not canceled")
+
+    manager = DownloadManager(
+        lambda _account_id: client,
+        options=ManagerOptions(
+            gdocs_screenshot_fallback=True,
+            gdocs_screenshot_dpi=175,
+            gdocs_screenshot_compression_quality=81,
+        ),
+        screenshot_fallback=pause_runner,
+    )
+    try:
+        job = manager.add_job(
+            f"https://docs.google.com/document/d/{item_id}/edit",
+            account_id="acct_1",
+            destination=str(tmp_path / "out"),
+        )
+        assert started.wait(5.0)
+        assert manager.pause(job["id"]) is True
+        assert canceled.wait(5.0)
+        assert manager.wait_for_idle(5.0)
+        recovery_path = tmp_path / "downloads-recovery.json"
+        recovery_path.write_text(
+            json.dumps(manager.export_recoverable()), encoding="utf-8"
+        )
+    finally:
+        manager.shutdown(wait=True)
+
+    restored_client = _FakeExportClient(
+        items={item_id: DriveItem(id=item_id, name="Locked Doc", mime_type=GDOCS_MIME)},
+        export_error=PermanentDriveError("Export forbidden.", status_code=403),
+    )
+    captured: list[Path] = []
+
+    def resume_runner(doc_id: str, url: str, script: str, target: Path, abort_cb) -> int:
+        captured.append(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        payload = b"%PDF-1.4 restored"
+        target.write_bytes(payload)
+        return len(payload)
+
+    restored_manager = DownloadManager(
+        lambda _account_id: restored_client,
+        options=ManagerOptions(gdocs_screenshot_fallback=False),
+        screenshot_fallback=resume_runner,
+    )
+    try:
+        restored = restored_manager.restore_jobs(recovery_path)
+        assert len(restored) == 1
+        snapshot = restored[0]
+        assert snapshot["status"] == "paused"
+        assert snapshot["gdocsScreenshotFallback"] is True
+        assert snapshot["gdocsScreenshotDpi"] == 175
+        assert snapshot["gdocsScreenshotCompressionQuality"] == 81
+        assert snapshot["gdocsFallbackItemIds"] == [item_id]
+        assert restored_manager.resume(snapshot["id"]) is True
+        assert restored_manager.wait_for_idle(5.0)
+        done = restored_manager.get_snapshot(snapshot["id"])
+        assert done is not None
+        assert done["status"] == "completed"
+        assert len(restored_client.export_calls) == 1
+        assert len(captured) == 1
+        assert captured[0] == tmp_path / "out" / "Locked Doc.pdf"
+        assert captured[0].read_bytes() == b"%PDF-1.4 restored"
+    finally:
+        restored_manager.shutdown(wait=True)
 
 
 def test_maybe_finalize_waits_for_final_download_requested(tmp_path: Path):

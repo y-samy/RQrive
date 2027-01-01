@@ -22,7 +22,7 @@ from .auth.service import AuthService
 from .downloads.manager import DownloadManager, ManagerOptions
 from .drive.client import DriveClient
 from .logging_setup import configure_logging, install_qt_message_filter
-from .paths import APP_NAME, AppPaths
+from .paths import APP_ID, APP_NAME, AppPaths
 from .storage.metadata import MetadataStore
 from .storage.settings import SettingsStore
 from .ui.app_controller import AppController
@@ -59,6 +59,7 @@ def build_runtime(
     manager_options: ManagerOptions | None = None,
     screenshot_fallback: Any | None = None,
     parent: Any | None = None,
+    taskbar: Any | None = None,
 ) -> Runtime:
     """Create the service graph.  Every external dependency is injectable for tests."""
     paths.ensure()
@@ -115,6 +116,7 @@ def build_runtime(
         settings_controller,
         theme,
         parent=parent,
+        taskbar=taskbar,
     )
     return Runtime(
         paths=paths,
@@ -198,7 +200,8 @@ def main(argv: list[str] | None = None) -> int:
 
     app = QGuiApplication(args)
     app.setApplicationDisplayName(APP_NAME)
-    app.setDesktopFileName("rqrive")
+    desktop_id = os.environ.get("FLATPAK_ID", "").strip() or APP_ID
+    app.setDesktopFileName(desktop_id)
 
     icon_path = paths.qml_dir() / "assets" / "icons" / "app.svg"
     if icon_path.exists():

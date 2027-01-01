@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from .downloads.manager import DownloadManager, ManagerOptions
 from .drive.client import DriveClient
 from .paths import AppPaths
 from .storage.metadata import MetadataStore
+from .taskbar import create_cli_taskbar, resolve_cli_state
 
 
 class ProtectedFileBackend:
@@ -299,21 +301,41 @@ def _download(args: argparse.Namespace, paths: AppPaths, backend: ReadPriorityBa
     def drive_factory(account_id: str) -> DriveClient:
         return DriveClient(drive_auth, account_id)
     manager = DownloadManager(drive_factory, listener=lambda event: print(event.get("job", {}).get("detailText", ""), file=sys.stderr), options=ManagerOptions())
+    taskbar = create_cli_taskbar()
+    download_started = False
+    attention_requested = False
     try:
         initial = manager.add_job(args.url, account_id=account_id, account_email=account_email,
             destination=args.output_dir, file_dedup_mode=args.file_dedup,
             folder_dedup_mode=args.folder_dedup,
             drive_file_shortcut_mode=args.drive_file_shortcuts,
             drive_folder_shortcut_mode=args.drive_folder_shortcuts)
-        if not manager.wait_for_idle(timeout=86400):
-            raise RuntimeError("Download did not finish before the 24-hour limit.")
-        final = manager.job_snapshot(initial["id"])
-        if final is None:
-            raise RuntimeError("Download job disappeared.")
+        download_started = True
+        deadline = time.monotonic() + 86400
+        final: dict[str, Any] | None = None
+        while True:
+            snapshot = manager.job_snapshot(initial["id"])
+            if snapshot is None:
+                raise RuntimeError("Download job disappeared.")
+            taskbar.apply(resolve_cli_state(snapshot))
+            if snapshot.get("isFinished"):
+                final = snapshot
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Download did not finish before the 24-hour limit.")
+            time.sleep(0.05)
+        if final.get("status") in ("completed", "failed"):
+            taskbar.request_attention()
+            attention_requested = True
         summary = json.dumps(final, indent=2)
         print(summary, file=sys.stderr if args.print_master_token else sys.stdout)
         return 0 if final.get("status") == "completed" else 1
+    except Exception:
+        if download_started and not attention_requested:
+            taskbar.request_attention()
+        raise
     finally:
+        taskbar.close()
         manager.shutdown(wait=True)
 
 
