@@ -16,32 +16,34 @@ This folder contains the Flatpak boilerplate for building RQrive as a single-fil
 - `src/RQrive/app.py` and `src/RQrive/taskbar/linux.py` already read `FLATPAK_ID`
   automatically, so the window desktop ID and Unity LauncherEntry D-Bus updates
   match the installed `.desktop` file inside the sandbox.
-- **BaseApp**: `io.qt.qtwebengine.BaseApp` on `org.kde.Platform//6.9` is the
-  standard way to bundle QtWebEngine without compiling Chromium from scratch.
+- **BaseApp**: `io.qt.PySide.BaseApp` on `org.kde.Platform//6.11` bundles both
+  PySide6 and QtWebEngine on a supported runtime without compiling Chromium
+  from scratch.
 
 ## Precursor steps before running `flatpak-builder`
 
 1. **Install runtime, SDK, and BaseApp** (on Linux):
    ```bash
    flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
-   flatpak install -y flathub \
-     org.kde.Platform//6.9 \
-     org.kde.Sdk//6.9 \
-     io.qt.qtwebengine.BaseApp//6.9
+   flatpak install --user -y flathub \
+     org.kde.Platform//6.11 \
+     org.kde.Sdk//6.11 \
+     io.qt.PySide.BaseApp//6.11
    ```
 2. **Generate offline Python dependencies (`python3-deps.json`)**:
    Flatpak builds run without network access, so dependencies from
    `pyproject.toml` (`gpsoauth`, `hurry-filesize`, `keyring`, `requests`,
-   `PySide6`, plus keyring backends) must be pre-fetched into a module file
+   plus keyring backends; `PySide6` and QtWebEngine come from `io.qt.PySide.BaseApp`)
+   must be pre-fetched into a module file
    using `flatpak-pip-generator` (from `flathub/flatpak-builder-tools`).
    Once generated, uncomment `- python3-deps.json` in
    `io.github.y_samy.RQrive.yml`.
 3. **Python version note**:
-   `pyproject.toml` currently requires `>=3.14`. The `org.kde.Platform` runtime
-   may ship an older Python (for example 3.12 or 3.13). Before the first build,
-   either verify the runtime Python version (`flatpak run --command=python3 org.kde.Sdk//6.9 --version`)
-   or add a Python 3.14 module / adjust `requires-python` if targeting the
-   runtime Python directly.
+   `pyproject.toml` currently requires `>=3.14`. Check what Python version the
+   SDK ships before the first build:
+   `flatpak run --command=python3 org.kde.Sdk//6.11 --version`
+   If it is older than 3.14, either add a Python 3.14 module or target the
+   runtime Python version directly.
 
 ## Building a single-file `.flatpak` bundle
 

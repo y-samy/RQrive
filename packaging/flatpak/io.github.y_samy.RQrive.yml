@@ -1,9 +1,9 @@
 app-id: io.github.y_samy.RQrive
 runtime: org.kde.Platform
-runtime-version: "6.9"
+runtime-version: "6.11"
 sdk: org.kde.Sdk
-base: io.qt.qtwebengine.BaseApp
-base-version: "6.9"
+base: io.qt.PySide.BaseApp
+base-version: "6.11"
 command: rqrive
 
 # QtWebEngine runs its own Chromium sandbox, which cannot nest inside Flatpak's
