@@ -1,0 +1,66 @@
+app-id: io.github.y_samy.RQrive
+runtime: org.kde.Platform
+runtime-version: "6.9"
+sdk: org.kde.Sdk
+base: io.qt.qtwebengine.BaseApp
+base-version: "6.9"
+command: rqrive
+
+# QtWebEngine runs its own Chromium sandbox, which cannot nest inside Flatpak's
+# bubblewrap sandbox.
+build-options:
+  no-debuginfo: true
+
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+
+finish-args:
+  # Display: Wayland first, X11 fallback, shared memory for Qt/X11.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+
+  # Network access for Google Drive API and QtWebEngine sign-in/capture.
+  - --share=network
+
+  # Optional GPU acceleration for QtWebEngine (falls back to software if absent).
+  - --device=dri
+
+  # Keyring support for python-keyring:
+  # - Secret Service API (GNOME Keyring, KeePassXC, KWallet Secret Service)
+  # - KDE KWallet 5 and 6
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.kwalletd5
+  - --talk-name=org.kde.kwalletd6
+
+  # Taskbar progress updates (Unity LauncherEntry D-Bus interface, used by KDE
+  # Plasma and compatible docks/task managers).
+  - --talk-name=com.canonical.Unity
+
+  # Default download directory access. Other folders work via the file picker portal.
+  - --filesystem=xdg-download
+
+  # QtWebEngine cannot use its nested Chromium sandbox inside Flatpak.
+  - --env=QTWEBENGINE_DISABLE_SANDBOX=1
+
+modules:
+  # Uncomment after generating offline Python dependency sources (see README.md):
+  # - python3-deps.json
+
+  - name: rqrive
+    buildsystem: simple
+    build-commands:
+      # Install RQrive package without pulling deps from the network during build.
+      - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=${FLATPAK_DEST} --no-build-isolation --no-deps .
+
+      # Desktop entry (filename MUST match app-id for taskbar progress & portals).
+      - install -Dm644 packaging/flatpak/io.github.y_samy.RQrive.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
+
+      # AppStream metadata.
+      - install -Dm644 packaging/flatpak/io.github.y_samy.RQrive.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
+
+      # Scalable icon (filename MUST match Icon= in .desktop and app-id).
+      - install -Dm644 src/RQrive/ui/qml/assets/icons/app.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+    sources:
+      - type: dir
+        path: ../..

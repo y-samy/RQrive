@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=RQrive
+GenericName=Google Drive Download Manager
+Comment=A PySide6/QML desktop download manager for Google Drive read-only files
+Exec=rqrive
+Icon=io.github.y_samy.RQrive
+Terminal=false
+Categories=Network;FileTransfer;Qt;
+StartupWMClass=io.github.y_samy.RQrive

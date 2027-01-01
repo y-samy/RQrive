@@ -13,8 +13,8 @@ APPDIR="$OUT/.build/AppDir"
 TOOLS="/tmp/rqrive-appimage-tools"
 
 case "$FORMAT" in
-  all|gui|appimage|cli) ;;
-  *) echo "Unknown build format: $FORMAT (choose all, gui, appimage, or cli)" >&2; exit 2 ;;
+  all|flatpak|gui|appimage|cli) ;;
+  *) echo "Unknown build format: $FORMAT (choose all, flatpak, gui, appimage, or cli)" >&2; exit 2 ;;
 esac
 case "$NUITKA_MODE" in
   onefile|standalone) ;;
@@ -235,6 +235,31 @@ build_cli() {
   done
 }
 
+build_flatpak() {
+  local manifest="$ROOT/packaging/flatpak/io.github.y_samy.RQrive.yml"
+  local build_dir="$OUT/.build/flatpak-build"
+  local repo_dir="$OUT/.build/flatpak-repo"
+  local app_id="io.github.y_samy.RQrive"
+  local app
+  app="$(version)"
+  local bundle="$OUT/RQrive-${app}-linux-x86_64.flatpak"
+
+  if ! command -v flatpak >/dev/null 2>&1 || ! command -v flatpak-builder >/dev/null 2>&1; then
+    echo "Missing flatpak or flatpak-builder in this environment." >&2
+    echo "Run packaging/build_linux.sh --format flatpak on the Linux host (see packaging/flatpak/README.md)." >&2
+    exit 1
+  fi
+  if [[ ! -f "$manifest" ]]; then
+    echo "Flatpak manifest not found: $manifest" >&2
+    exit 1
+  fi
+
+  mkdir -p "$OUT/.build"
+  rm -rf "$build_dir" "$repo_dir"
+  flatpak-builder --force-clean --user --repo="$repo_dir" "$build_dir" "$manifest"
+  flatpak build-bundle "$repo_dir" "$bundle" "$app_id"
+}
+
 if [[ "$FORMAT" == appimage ]]; then
   FORMAT="gui"
   NUITKA_MODE="standalone"
@@ -243,7 +268,11 @@ fi
 case "$FORMAT" in
   gui) build_gui ;;
   cli) build_cli ;;
-  all) build_gui; build_cli ;;
+  flatpak) build_flatpak ;;
+  all)
+    build_cli
+    echo "Note: build the default Flatpak GUI bundle on the host via: bash packaging/build_linux.sh --format flatpak"
+    ;;
 esac
 
 printf '\nLinux build outputs:\n'
