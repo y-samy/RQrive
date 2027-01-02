@@ -311,6 +311,8 @@ class LinuxKioJobViewBackend:
         self._on_cancel = on_cancel
         self._view_path: str = ""
         self._signal_bridge: Any | None = None
+        self._jeepney_conn: Any | None = None
+        self._cancel_requested_by_widget = False
         self._closed = False
         self._last_state: TaskbarState | None = None
         self._last_info: str | None = None
@@ -400,6 +402,7 @@ class LinuxKioJobViewBackend:
                 @Slot()
                 def on_cancel(self) -> None:
                     log.debug("KIO JobViewV2 cancelRequested received")
+                    backend._cancel_requested_by_widget = True
                     if backend._on_cancel is not None:
                         backend._on_cancel()
 
@@ -488,6 +491,10 @@ class LinuxKioJobViewBackend:
         if not path:
             return
         self._disconnect_view_signals(path)
+        if not error_message:
+            final_info = "Canceled" if self._cancel_requested_by_widget else "Completed"
+            self._call(path, JOBVIEW_INTERFACE, "setInfoMessage", [final_info])
+        self._cancel_requested_by_widget = False
         self._call(
             path,
             JOBVIEW_INTERFACE,
@@ -509,29 +516,55 @@ class LinuxKioJobViewBackend:
             self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [suspended])
             self._last_suspended = suspended
 
+    def _send_uint32_jeepney(self, method: str, value: int) -> bool:
+        """Send a single uint32 ('u') D-Bus method call via jeepney.
+
+        PySide6's QDBusArgument has no .add() helper for explicit uint32 typing,
+        whereas jeepney (already installed via keyring) supports exact signatures.
+        """
+        try:
+            from jeepney import DBusAddress, new_method_call
+            from jeepney.io.blocking import open_dbus_connection
+        except Exception:
+            return False
+        try:
+            if self._jeepney_conn is None:
+                self._jeepney_conn = open_dbus_connection(bus="SESSION")
+            addr = DBusAddress(
+                self._view_path,
+                bus_name=JOBVIEW_SERVICE,
+                interface=JOBVIEW_INTERFACE,
+            )
+            msg = new_method_call(addr, method, "u", (value,))
+            self._jeepney_conn.send(msg)
+            return True
+        except Exception:
+            log.debug("jeepney KIO %s(%d) failed", method, value, exc_info=True)
+            if self._jeepney_conn is not None:
+                try:
+                    self._jeepney_conn.close()
+                except Exception:
+                    pass
+                self._jeepney_conn = None
+            return False
+
     def _set_percent(self, percent: int) -> None:
         clamped = max(0, min(100, int(percent)))
         if clamped != self._last_percent:
-            try:
-                from PySide6.QtCore import QMetaType
-                from PySide6.QtDBus import QDBusArgument
-
-                # org.kde.JobViewV2.setPercent takes uint32 ('u'), not signed int.
-                arg = QDBusArgument()
-                arg.add(clamped, QMetaType.Type.UInt)
-                reply = self._call(
-                    self._view_path,
-                    JOBVIEW_INTERFACE,
-                    "setPercent",
-                    [arg],
-                    wait_for_reply=True,
-                )
-                if reply is None:
-                    log.warning("KIO setPercent(%d) failed on %s", clamped, self._view_path)
-                    return
+            if self._send_uint32_jeepney("setPercent", clamped):
                 self._last_percent = clamped
-            except Exception:
-                log.warning("Could not marshal uint32 for KIO setPercent", exc_info=True)
+                return
+            reply = self._call(
+                self._view_path,
+                JOBVIEW_INTERFACE,
+                "setPercent",
+                [clamped],
+                wait_for_reply=True,
+            )
+            if reply is None:
+                log.warning("KIO setPercent(%d) failed on %s", clamped, self._view_path)
+                return
+            self._last_percent = clamped
 
     def apply(self, state: TaskbarState) -> None:
         if self._closed or state == self._last_state:
@@ -592,4 +625,10 @@ class LinuxKioJobViewBackend:
         if self._closed:
             return
         self._terminate_view("")
+        if self._jeepney_conn is not None:
+            try:
+                self._jeepney_conn.close()
+            except Exception:
+                pass
+            self._jeepney_conn = None
         self._closed = True
