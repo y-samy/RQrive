@@ -4,6 +4,7 @@ set -euo pipefail
 FORMAT="${1:-all}"
 NUITKA_MODE="${2:-standalone}"
 BUILDER="${3:-nuitka}"
+CLI_ONEFILE="${4:-0}"
 ROOT="/workspace"
 OUT="$ROOT/dist"
 PYINSTALLER_OUT="$OUT/.build/pyinstaller"
@@ -171,17 +172,19 @@ build_cli_pyinstaller() {
   tar -C "$cli_standalone" -czf \
     "$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-portable.tar.gz" RQrive-cli
 
-  local cli_onefile="$OUT/.build/cli-pyinstaller-onefile"
-  local cli_onefile_work="$OUT/.build/cli-pyinstaller-onefile-work"
-  rm -rf "$cli_onefile" "$cli_onefile_work"
-  # The spec controls one-file/onedir mode and output name; PyInstaller rejects
-  # those makespec options when a spec file is supplied.
-  env -u RQRIVE_ONEDIR uv run --no-sync pyinstaller --noconfirm --clean \
-    --distpath "$cli_onefile" --workpath "$cli_onefile_work" \
-    packaging/RQrive-cli.spec
-  local artifact="$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-onefile"
-  cp "$cli_onefile/RQrive-cli" "$artifact"
-  chmod 755 "$artifact"
+  if [[ "$CLI_ONEFILE" == 1 ]]; then
+    local cli_onefile="$OUT/.build/cli-pyinstaller-onefile"
+    local cli_onefile_work="$OUT/.build/cli-pyinstaller-onefile-work"
+    rm -rf "$cli_onefile" "$cli_onefile_work"
+    # The spec controls one-file/onedir mode and output name; PyInstaller rejects
+    # those makespec options when a spec file is supplied.
+    env -u RQRIVE_ONEDIR uv run --no-sync pyinstaller --noconfirm --clean \
+      --distpath "$cli_onefile" --workpath "$cli_onefile_work" \
+      packaging/RQrive-cli.spec
+    local artifact="$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-onefile"
+    cp "$cli_onefile/RQrive-cli" "$artifact"
+    chmod 755 "$artifact"
+  fi
 }
 
 build_cli_nuitka() {
@@ -197,14 +200,16 @@ build_cli_nuitka() {
   tar -C "$cli_standalone" -czf \
     "$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-standalone.tar.gz" cli_entrypoint.dist
 
-  local cli_onefile="$OUT/.build/cli-nuitka-onefile"
-  rm -rf "$cli_onefile"
-  uv run --no-sync python -m nuitka --mode=onefile \
-    --output-dir="$cli_onefile" --output-filename=RQrive-cli \
-    packaging/cli_entrypoint.py
-  local artifact="$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-onefile"
-  cp "$cli_onefile/RQrive-cli" "$artifact"
-  chmod 755 "$artifact"
+  if [[ "$CLI_ONEFILE" == 1 ]]; then
+    local cli_onefile="$OUT/.build/cli-nuitka-onefile"
+    rm -rf "$cli_onefile"
+    uv run --no-sync python -m nuitka --mode=onefile \
+      --output-dir="$cli_onefile" --output-filename=RQrive-cli \
+      packaging/cli_entrypoint.py
+    local artifact="$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-onefile"
+    cp "$cli_onefile/RQrive-cli" "$artifact"
+    chmod 755 "$artifact"
+  fi
 }
 
 build_gui() {

@@ -6,6 +6,7 @@ BUILDER="nuitka"
 NUITKA_MODE="standalone"
 ENGINE="auto"
 BUILDER_SET=0
+CLI_ONEFILE=0
 
 usage() {
   cat <<'USAGE'
@@ -13,13 +14,13 @@ Build Linux x86_64 packages.
 
 By default, this script builds:
   - CLI portable standalone archive (Nuitka, inside Ubuntu 22.04 / glibc 2.35 container)
-  - CLI onefile executable (Nuitka, inside Ubuntu 22.04 / glibc 2.35 container)
   - GUI Flatpak bundle (on the host via flatpak-builder)
 
 Usage: bash packaging/build_linux.sh [options]
   --builder nuitka|pyinstaller|both              Builder for container targets (default: nuitka)
   --format all|flatpak|cli|gui|appimage          Output to create (default: all)
   --nuitka-mode standalone|onefile               Nuitka GUI mode for opt-in --format gui (default: standalone)
+  --cli-onefile                                  Also build the CLI onefile executable (opt-in)
   --container auto|docker|podman                 Container engine (default: auto)
   -h, --help                                     Show this help
 
@@ -29,9 +30,9 @@ Builders:
   both         Build both and include the builder in artifact names
 
 Formats:
-  all          Default: CLI standalone + onefile (Nuitka) and GUI Flatpak bundle
+  all          Default: CLI portable standalone (Nuitka) and GUI Flatpak bundle
   flatpak      GUI single-file .flatpak bundle only (built on host)
-  cli          CLI standalone archive + onefile executable only
+  cli          CLI portable standalone archive only (add --cli-onefile for onefile)
   gui          Opt-in: GUI standalone + AppImage (or Nuitka onefile with --nuitka-mode onefile)
   appimage     Opt-in: alias for gui (standalone mode)
 USAGE
@@ -42,6 +43,7 @@ while (($#)); do
     --builder) BUILDER="${2:?missing builder}"; BUILDER_SET=1; shift 2 ;;
     --format) FORMAT="${2:?missing format}"; shift 2 ;;
     --nuitka-mode) NUITKA_MODE="${2:?missing Nuitka mode}"; shift 2 ;;
+    --cli-onefile) CLI_ONEFILE=1; shift ;;
     --container) ENGINE="${2:?missing container engine}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -188,7 +190,7 @@ run_container_build() {
     --env XDG_CACHE_HOME=/tmp/rqrive-home/.cache \
     --volume "$ROOT:/workspace" \
     --workdir /workspace \
-    "$IMAGE_ID" "$container_format" "$NUITKA_MODE" "$BUILDER"
+    "$IMAGE_ID" "$container_format" "$NUITKA_MODE" "$BUILDER" "$CLI_ONEFILE"
 }
 
 case "$FORMAT" in
