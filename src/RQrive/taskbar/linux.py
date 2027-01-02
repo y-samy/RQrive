@@ -374,7 +374,7 @@ class LinuxKioJobViewBackend:
         if not any((self._on_pause, self._on_resume, self._on_cancel)):
             return
         try:
-            from PySide6.QtCore import QObject, Slot
+            from PySide6.QtCore import SLOT, QObject, Slot
             from PySide6.QtDBus import QDBusConnection
         except Exception:
             return
@@ -387,35 +387,43 @@ class LinuxKioJobViewBackend:
             class _JobViewSignalBridge(QObject):
                 @Slot()
                 def on_suspend(self) -> None:
+                    log.debug("KIO JobViewV2 suspendRequested received")
                     if backend._on_pause is not None:
                         backend._on_pause()
 
                 @Slot()
                 def on_resume(self) -> None:
+                    log.debug("KIO JobViewV2 resumeRequested received")
                     if backend._on_resume is not None:
                         backend._on_resume()
 
                 @Slot()
                 def on_cancel(self) -> None:
+                    log.debug("KIO JobViewV2 cancelRequested received")
                     if backend._on_cancel is not None:
                         backend._on_cancel()
 
             bridge = _JobViewSignalBridge()
+            # PySide6's QDBusConnection.connect requires (receiver, SLOT("name()")).
+            # Note: pass empty service string so signals match regardless of bus name owner.
             if self._on_pause is not None:
-                bus.connect(
-                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "suspendRequested", bridge.on_suspend
+                ok = bus.connect(
+                    "", path, JOBVIEW_INTERFACE, "suspendRequested", bridge, SLOT("on_suspend()")
                 )
+                log.debug("Connected KIO suspendRequested on %s: %s", path, ok)
             if self._on_resume is not None:
-                bus.connect(
-                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "resumeRequested", bridge.on_resume
+                ok = bus.connect(
+                    "", path, JOBVIEW_INTERFACE, "resumeRequested", bridge, SLOT("on_resume()")
                 )
+                log.debug("Connected KIO resumeRequested on %s: %s", path, ok)
             if self._on_cancel is not None:
-                bus.connect(
-                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "cancelRequested", bridge.on_cancel
+                ok = bus.connect(
+                    "", path, JOBVIEW_INTERFACE, "cancelRequested", bridge, SLOT("on_cancel()")
                 )
+                log.debug("Connected KIO cancelRequested on %s: %s", path, ok)
             self._signal_bridge = bridge
         except Exception:
-            log.debug("Could not connect KIO JobViewV2 signals", exc_info=True)
+            log.warning("Could not connect KIO JobViewV2 signals", exc_info=True)
 
     def _disconnect_view_signals(self, path: str) -> None:
         bridge = self._signal_bridge
@@ -423,6 +431,7 @@ class LinuxKioJobViewBackend:
         if bridge is None or not path:
             return
         try:
+            from PySide6.QtCore import SLOT
             from PySide6.QtDBus import QDBusConnection
 
             bus = QDBusConnection.sessionBus()
@@ -430,15 +439,15 @@ class LinuxKioJobViewBackend:
                 return
             if self._on_pause is not None:
                 bus.disconnect(
-                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "suspendRequested", bridge.on_suspend
+                    "", path, JOBVIEW_INTERFACE, "suspendRequested", bridge, SLOT("on_suspend()")
                 )
             if self._on_resume is not None:
                 bus.disconnect(
-                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "resumeRequested", bridge.on_resume
+                    "", path, JOBVIEW_INTERFACE, "resumeRequested", bridge, SLOT("on_resume()")
                 )
             if self._on_cancel is not None:
                 bus.disconnect(
-                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "cancelRequested", bridge.on_cancel
+                    "", path, JOBVIEW_INTERFACE, "cancelRequested", bridge, SLOT("on_cancel()")
                 )
         except Exception:
             pass
