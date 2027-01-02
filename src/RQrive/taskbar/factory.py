@@ -19,8 +19,11 @@ def create_gui_taskbar(backend: Any | None = None) -> TaskbarController:
 
         return TaskbarController(WindowsGuiTaskbarBackend())
     if sys.platform.startswith("linux"):
-        from .linux import LinuxUnityBackend
+        from .linux import LinuxKioJobViewBackend, LinuxUnityBackend
 
+        kio = LinuxKioJobViewBackend()
+        if kio.is_available():
+            return TaskbarController(kio)
         return TaskbarController(LinuxUnityBackend())
     return TaskbarController(NoopTaskbarBackend())
 

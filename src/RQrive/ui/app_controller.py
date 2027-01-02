@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from PySide6.QtCore import Property, QEvent, QObject, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from .. import __version__
@@ -29,26 +29,6 @@ from ..auth.controller import AccountsController
 from .theme import ThemeManager
 
 log = logging.getLogger(__name__)
-
-
-class _TextInputFocusFilter(QObject):
-    """Clear active text input focus when the user clicks outside it."""
-
-    def eventFilter(self, watched: Any, event: Any) -> bool:
-        try:
-            if event.type() == QEvent.Type.MouseButtonPress and hasattr(watched, "activeFocusItem"):
-                active = watched.activeFocusItem()
-                if active is not None and active.inherits("QQuickTextInput"):
-                    local = active.mapFromScene(event.position())
-                    inside = (
-                        0.0 <= local.x() <= active.width()
-                        and 0.0 <= local.y() <= active.height()
-                    )
-                    if not inside:
-                        active.setFocus(False)
-        except Exception:
-            pass
-        return False
 
 
 class AppController(QObject):
@@ -74,7 +54,6 @@ class AppController(QObject):
         self._settings = settings
         self._theme = theme
         self._started = False
-        self._focus_filter: _TextInputFocusFilter | None = None
         self._failed_since_viewed = False
         self._failure_attention_sent = False
         self._window_active = False
@@ -84,10 +63,6 @@ class AppController(QObject):
             self._taskbar = TaskbarController(taskbar_backend)
         else:
             self._taskbar = create_gui_taskbar()
-        app = QGuiApplication.instance()
-        if app is not None:
-            self._focus_filter = _TextInputFocusFilter(self)
-            app.installEventFilter(self._focus_filter)
 
         accounts.authRequired.connect(self._login.open)
         self._login.tokenCaptured.connect(self._accounts.submitLoginToken)
@@ -150,14 +125,6 @@ class AppController(QObject):
         QTimer.singleShot(0, _bootstrap)
 
     def shutdown(self) -> None:
-        if self._focus_filter is not None:
-            app = QGuiApplication.instance()
-            if app is not None:
-                try:
-                    app.removeEventFilter(self._focus_filter)
-                except Exception:
-                    pass
-            self._focus_filter = None
         try:
             self._taskbar.close()
         except Exception:

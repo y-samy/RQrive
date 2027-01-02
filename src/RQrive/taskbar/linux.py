@@ -22,6 +22,11 @@ UNITY_SIGNAL = "Update"
 UNITY_PATH = "/com/canonical/unity/launcherentry/1"
 ANIMATION_INTERVAL_MS = 150
 
+JOBVIEW_SERVICE = "org.kde.JobViewServer"
+JOBVIEW_PATH = "/JobViewServer"
+JOBVIEW_SERVER_INTERFACE = "org.kde.JobViewServer"
+JOBVIEW_INTERFACE = "org.kde.JobViewV2"
+
 
 def normalize_desktop_id(value: str | None) -> str:
     text = str(value or "").strip()
@@ -276,3 +281,169 @@ class LinuxUnityBackend:
             self._last_properties = clear
         self._closed = True
         self._timer = None
+
+
+class LinuxKioJobViewBackend:
+    """KDE Plasma taskbar/job progress backend using ``org.kde.JobViewV2``.
+
+    Supports true paused (``setSuspended``) and indeterminate states via KIO's
+    Job Tracking D-Bus API. Falls back cleanly to ``LinuxUnityBackend`` when
+    ``org.kde.JobViewServer`` is not available on the session bus.
+    """
+
+    def __init__(
+        self,
+        app_id: str | None = None,
+        *,
+        app_name: str = "RQrive",
+    ):
+        self._app_name = app_name
+        self._icon_name = resolve_desktop_id(app_id).removesuffix(".desktop")
+        self._view_path: str = ""
+        self._closed = False
+        self._last_state: TaskbarState | None = None
+
+    def is_available(self) -> bool:
+        if sys.platform != "linux":
+            return False
+        try:
+            from PySide6.QtDBus import QDBusConnection
+        except Exception:
+            return False
+        try:
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
+                return False
+            iface = bus.interface()
+            if iface is None:
+                return False
+            return bool(iface.isServiceRegistered(JOBVIEW_SERVICE).value())
+        except Exception:
+            log.debug("Could not probe %s", JOBVIEW_SERVICE, exc_info=True)
+            return False
+
+    def _call(
+        self,
+        path: str,
+        interface: str,
+        method: str,
+        args: list[Any] | None = None,
+        *,
+        wait_for_reply: bool = False,
+    ) -> Any:
+        try:
+            from PySide6.QtDBus import QDBusConnection, QDBusMessage
+        except Exception:
+            return None
+        try:
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
+                return None
+            message = QDBusMessage.createMethodCall(
+                JOBVIEW_SERVICE, path, interface, method
+            )
+            if args:
+                message.setArguments(args)
+            if wait_for_reply:
+                reply = bus.call(message)
+                if reply.type() == QDBusMessage.MessageType.ErrorMessage:
+                    log.debug("KIO %s.%s error: %s", interface, method, reply.errorMessage())
+                    return None
+                return reply
+            bus.send(message)
+            return True
+        except Exception:
+            log.debug("KIO D-Bus call %s.%s failed", interface, method, exc_info=True)
+            return None
+
+    def _ensure_view(self) -> bool:
+        if self._view_path:
+            return True
+        reply = self._call(
+            JOBVIEW_PATH,
+            JOBVIEW_SERVER_INTERFACE,
+            "requestView",
+            [self._app_name, self._icon_name, 0],
+            wait_for_reply=True,
+        )
+        if reply is None:
+            return False
+        args = reply.arguments()
+        if not args:
+            return False
+        raw = args[0]
+        path = raw.path() if hasattr(raw, "path") else str(raw)
+        if not path or not path.startswith("/"):
+            return False
+        self._view_path = path
+        return True
+
+    def _terminate_view(self, error_message: str = "") -> None:
+        if not self._view_path:
+            return
+        self._call(
+            self._view_path,
+            JOBVIEW_INTERFACE,
+            "terminate",
+            [error_message],
+        )
+        self._view_path = ""
+
+    def apply(self, state: TaskbarState) -> None:
+        if self._closed or state == self._last_state:
+            return
+        self._last_state = state
+        status = state.status
+
+        if status == TaskbarStatus.IDLE:
+            self._terminate_view("")
+            return
+
+        if status == TaskbarStatus.ERROR:
+            if not self._ensure_view():
+                return
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setError", [1])
+            self._terminate_view("Download failed")
+            return
+
+        if not self._ensure_view():
+            return
+
+        if status == TaskbarStatus.PAUSED:
+            percent = int(round((clamp_progress(state.progress) or 0.0) * 100))
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [percent])
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [True])
+        elif status == TaskbarStatus.INDETERMINATE:
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [False])
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setInfoMessage", ["Preparing..."])
+        elif status == TaskbarStatus.NORMAL:
+            percent = int(round((clamp_progress(state.progress) or 0.0) * 100))
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [False])
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [percent])
+
+    def request_attention(self) -> None:
+        if self._closed:
+            return
+        if sys.platform != "linux":
+            return
+        try:
+            from PySide6.QtGui import QGuiApplication
+
+            app = QGuiApplication.instance()
+            if app is None:
+                return
+            for window in app.topLevelWindows():
+                try:
+                    if window.isVisible() and not window.isActive():
+                        window.alert(0)
+                        return
+                except Exception:
+                    continue
+        except Exception:
+            log.debug("Could not request Linux window attention", exc_info=True)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._terminate_view("")
+        self._closed = True

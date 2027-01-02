@@ -33,8 +33,10 @@ finish-args:
   - --talk-name=org.kde.kwalletd5
   - --talk-name=org.kde.kwalletd6
 
-  # Taskbar progress updates (Unity LauncherEntry D-Bus interface, used by KDE
-  # Plasma and compatible docks/task managers).
+  # Taskbar progress updates:
+  # - KDE Plasma KIO Job Tracking (supports true paused and indeterminate states)
+  # - Unity LauncherEntry D-Bus fallback for compatible docks/task managers
+  - --talk-name=org.kde.JobViewServer
   - --talk-name=com.canonical.Unity
 
   # Default download directory access. Other folders work via the file picker portal.
