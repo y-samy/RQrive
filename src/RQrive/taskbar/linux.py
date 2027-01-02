@@ -519,10 +519,19 @@ class LinuxKioJobViewBackend:
                 # org.kde.JobViewV2.setPercent takes uint32 ('u'), not signed int.
                 arg = QDBusArgument()
                 arg.add(clamped, QMetaType.Type.UInt)
-                self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [arg])
+                reply = self._call(
+                    self._view_path,
+                    JOBVIEW_INTERFACE,
+                    "setPercent",
+                    [arg],
+                    wait_for_reply=True,
+                )
+                if reply is None:
+                    log.warning("KIO setPercent(%d) failed on %s", clamped, self._view_path)
+                    return
                 self._last_percent = clamped
             except Exception:
-                log.debug("Could not marshal uint32 for KIO setPercent", exc_info=True)
+                log.warning("Could not marshal uint32 for KIO setPercent", exc_info=True)
 
     def apply(self, state: TaskbarState) -> None:
         if self._closed or state == self._last_state:

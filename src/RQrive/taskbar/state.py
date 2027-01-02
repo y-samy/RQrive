@@ -89,7 +89,7 @@ def _aggregate_progress(snapshots: Iterable[dict[str, Any]]) -> float | None:
     for snapshot in snapshots:
         progress = _snapshot_progress(snapshot)
         if progress is None:
-            return None
+            continue
         weight = _snapshot_weight(snapshot)
         weighted_sum += progress * weight
         total_weight += weight
