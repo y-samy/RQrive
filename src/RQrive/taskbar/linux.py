@@ -512,8 +512,17 @@ class LinuxKioJobViewBackend:
     def _set_percent(self, percent: int) -> None:
         clamped = max(0, min(100, int(percent)))
         if clamped != self._last_percent:
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [clamped])
-            self._last_percent = clamped
+            try:
+                from PySide6.QtCore import QMetaType
+                from PySide6.QtDBus import QDBusArgument
+
+                # org.kde.JobViewV2.setPercent takes uint32 ('u'), not signed int.
+                arg = QDBusArgument()
+                arg.add(clamped, QMetaType.Type.UInt)
+                self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [arg])
+                self._last_percent = clamped
+            except Exception:
+                log.debug("Could not marshal uint32 for KIO setPercent", exc_info=True)
 
     def apply(self, state: TaskbarState) -> None:
         if self._closed or state == self._last_state:
@@ -529,7 +538,7 @@ class LinuxKioJobViewBackend:
             if not self._ensure_view():
                 return
             self._call(self._view_path, JOBVIEW_INTERFACE, "setError", [1])
-            self._terminate_view("Download failed")
+            self._terminate_view(state.description or "Download failed")
             return
 
         if not self._ensure_view():
@@ -538,15 +547,15 @@ class LinuxKioJobViewBackend:
         if status == TaskbarStatus.PAUSED:
             percent = int(round((clamp_progress(state.progress) or 0.0) * 100))
             self._set_percent(percent)
-            self._set_info("Paused")
+            self._set_info(state.description or "Paused")
             self._set_suspended(True)
         elif status == TaskbarStatus.INDETERMINATE:
             self._set_suspended(False)
-            self._set_info("Preparing...")
+            self._set_info(state.description or "Preparing...")
         elif status == TaskbarStatus.NORMAL:
             percent = int(round((clamp_progress(state.progress) or 0.0) * 100))
             self._set_suspended(False)
-            self._set_info("")
+            self._set_info(state.description or f"Downloading ({percent}%)")
             self._set_percent(percent)
 
     def request_attention(self) -> None:

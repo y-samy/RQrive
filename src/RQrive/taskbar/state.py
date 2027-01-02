@@ -31,6 +31,7 @@ class TaskbarState:
     count: int = 0
     count_visible: bool = False
     alert: bool = False
+    description: str = ""
 
 
 def clamp_progress(value: Any) -> float | None:
@@ -137,16 +138,46 @@ def resolve_gui_state(
             successful = counted_completed
     count_visible = successful > 0
 
+    def _plural(n: int, word: str) -> str:
+        return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
     if intermediate:
+        if downloading:
+            progress = _aggregate_progress(downloading)
+            desc = (
+                f"Downloading {_plural(len(downloading), 'job')} "
+                f"({len(intermediate)} queued)"
+            )
+            if progress is not None:
+                return TaskbarState(
+                    status=TaskbarStatus.NORMAL,
+                    progress=progress,
+                    count=successful,
+                    count_visible=count_visible,
+                    alert=False,
+                    description=desc,
+                )
+            return TaskbarState(
+                status=TaskbarStatus.INDETERMINATE,
+                progress=None,
+                count=successful,
+                count_visible=count_visible,
+                alert=False,
+                description=desc,
+            )
         return TaskbarState(
             status=TaskbarStatus.INDETERMINATE,
             progress=None,
             count=successful,
             count_visible=count_visible,
             alert=False,
+            description=f"Preparing {_plural(len(intermediate), 'download')}...",
         )
     if downloading:
         progress = _aggregate_progress(downloading)
+        desc = f"Downloading {_plural(len(downloading), 'job')}"
+        if paused:
+            desc += f" ({len(paused)} paused)"
         if progress is None:
             return TaskbarState(
                 status=TaskbarStatus.INDETERMINATE,
@@ -154,6 +185,7 @@ def resolve_gui_state(
                 count=successful,
                 count_visible=count_visible,
                 alert=False,
+                description=desc,
             )
         return TaskbarState(
             status=TaskbarStatus.NORMAL,
@@ -161,6 +193,7 @@ def resolve_gui_state(
             count=successful,
             count_visible=count_visible,
             alert=False,
+            description=desc,
         )
     if paused:
         return TaskbarState(
@@ -169,6 +202,7 @@ def resolve_gui_state(
             count=successful,
             count_visible=count_visible,
             alert=False,
+            description=f"{_plural(len(paused), 'download')} paused",
         )
     if failed_since_viewed:
         return TaskbarState(
@@ -177,6 +211,7 @@ def resolve_gui_state(
             count=successful,
             count_visible=count_visible,
             alert=True,
+            description="Download failed",
         )
     return TaskbarState(
         status=TaskbarStatus.IDLE,
