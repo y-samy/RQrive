@@ -10,7 +10,13 @@ from .state import TaskbarState
 from .terminal import TerminalTaskbarBackend
 
 
-def create_gui_taskbar(backend: Any | None = None) -> TaskbarController:
+def create_gui_taskbar(
+    backend: Any | None = None,
+    *,
+    on_pause: Any | None = None,
+    on_resume: Any | None = None,
+    on_cancel: Any | None = None,
+) -> TaskbarController:
     """Create the GUI taskbar controller for the current platform."""
     if backend is not None:
         return TaskbarController(backend)
@@ -21,10 +27,15 @@ def create_gui_taskbar(backend: Any | None = None) -> TaskbarController:
     if sys.platform.startswith("linux"):
         from .linux import LinuxKioJobViewBackend, LinuxUnityBackend
 
-        kio = LinuxKioJobViewBackend()
+        unity = LinuxUnityBackend()
+        kio = LinuxKioJobViewBackend(
+            on_pause=on_pause,
+            on_resume=on_resume,
+            on_cancel=on_cancel,
+        )
         if kio.is_available():
-            return TaskbarController(kio)
-        return TaskbarController(LinuxUnityBackend())
+            return TaskbarController(CompositeTaskbarBackend([unity, kio]))
+        return TaskbarController(unity)
     return TaskbarController(NoopTaskbarBackend())
 
 

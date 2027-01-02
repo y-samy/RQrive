@@ -973,6 +973,12 @@ class DownloadsController(QObject):
         return count
 
     @Slot(result=int)
+    def resumeAll(self) -> int:
+        count = sum(1 for job in self._manager.snapshots() if self._manager.resume(str(job.get("id", ""))))
+        self._save_recovery()
+        return count
+
+    @Slot(result=int)
     def cancelAll(self) -> int:
         count = sum(1 for job in self._manager.snapshots() if self._manager.cancel(str(job.get("id", ""))))
         self._save_recovery()

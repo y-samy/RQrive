@@ -62,7 +62,11 @@ class AppController(QObject):
         elif taskbar_backend is not None:
             self._taskbar = TaskbarController(taskbar_backend)
         else:
-            self._taskbar = create_gui_taskbar()
+            self._taskbar = create_gui_taskbar(
+                on_pause=self._downloads.pauseAll,
+                on_resume=self._downloads.resumeAll,
+                on_cancel=self._downloads.cancelAll,
+            )
 
         accounts.authRequired.connect(self._login.open)
         self._login.tokenCaptured.connect(self._accounts.submitLoginToken)

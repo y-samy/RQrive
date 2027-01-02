@@ -20,12 +20,14 @@ log = logging.getLogger(__name__)
 UNITY_INTERFACE = "com.canonical.Unity.LauncherEntry"
 UNITY_SIGNAL = "Update"
 UNITY_PATH = "/com/canonical/unity/launcherentry/1"
-ANIMATION_INTERVAL_MS = 150
+ANIMATION_INTERVAL_MS = 100
 
 JOBVIEW_SERVICE = "org.kde.JobViewServer"
 JOBVIEW_PATH = "/JobViewServer"
 JOBVIEW_SERVER_INTERFACE = "org.kde.JobViewServer"
 JOBVIEW_INTERFACE = "org.kde.JobViewV2"
+JOBVIEW_CAP_KILLABLE = 0x01
+JOBVIEW_CAP_SUSPENDABLE = 0x02
 
 
 def normalize_desktop_id(value: str | None) -> str:
@@ -82,6 +84,7 @@ def unity_properties_for_state(
     elif status == TaskbarStatus.PAUSED:
         properties["progress"] = _quantize_progress(state.progress)
         properties["progress-visible"] = True
+        properties["urgent"] = True
     elif status == TaskbarStatus.INDETERMINATE:
         properties["progress"] = _quantize_progress(
             indeterminate_progress, default=0.05
@@ -94,7 +97,8 @@ def unity_properties_for_state(
     count = max(0, int(state.count or 0))
     properties["count"] = count
     properties["count-visible"] = bool(state.count_visible and count > 0)
-    properties["urgent"] = bool(state.alert or status == TaskbarStatus.ERROR)
+    if status != TaskbarStatus.PAUSED:
+        properties["urgent"] = bool(state.alert or status == TaskbarStatus.ERROR)
     return properties
 
 
@@ -170,8 +174,8 @@ class LinuxUnityBackend:
         self._emit_properties(properties)
 
     def _animation_progress(self) -> float:
-        step = self._phase if self._phase <= 10 else 20 - self._phase
-        return 0.05 + 0.9 * (step / 10.0)
+        # Sawtooth sweep 0 -> 100% (~1 sweep/sec at 100ms intervals).
+        return (self._phase % 11) / 10.0
 
     def _start_timer(self) -> None:
         if not self._animate:
@@ -204,7 +208,7 @@ class LinuxUnityBackend:
         ):
             self._stop_timer()
             return
-        self._phase = (self._phase + 1) % 21
+        self._phase = (self._phase + 1) % 11
         self._emit_state(
             self._last_state,
             indeterminate_progress=self._animation_progress(),
@@ -296,12 +300,22 @@ class LinuxKioJobViewBackend:
         app_id: str | None = None,
         *,
         app_name: str = "RQrive",
+        on_pause: Callable[[], Any] | None = None,
+        on_resume: Callable[[], Any] | None = None,
+        on_cancel: Callable[[], Any] | None = None,
     ):
         self._app_name = app_name
         self._icon_name = resolve_desktop_id(app_id).removesuffix(".desktop")
+        self._on_pause = on_pause
+        self._on_resume = on_resume
+        self._on_cancel = on_cancel
         self._view_path: str = ""
+        self._signal_bridge: Any | None = None
         self._closed = False
         self._last_state: TaskbarState | None = None
+        self._last_info: str | None = None
+        self._last_suspended: bool | None = None
+        self._last_percent: int | None = None
 
     def is_available(self) -> bool:
         if sys.platform != "linux":
@@ -356,14 +370,92 @@ class LinuxKioJobViewBackend:
             log.debug("KIO D-Bus call %s.%s failed", interface, method, exc_info=True)
             return None
 
+    def _connect_view_signals(self, path: str) -> None:
+        if not any((self._on_pause, self._on_resume, self._on_cancel)):
+            return
+        try:
+            from PySide6.QtCore import QObject, Slot
+            from PySide6.QtDBus import QDBusConnection
+        except Exception:
+            return
+        try:
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
+                return
+            backend = self
+
+            class _JobViewSignalBridge(QObject):
+                @Slot()
+                def on_suspend(self) -> None:
+                    if backend._on_pause is not None:
+                        backend._on_pause()
+
+                @Slot()
+                def on_resume(self) -> None:
+                    if backend._on_resume is not None:
+                        backend._on_resume()
+
+                @Slot()
+                def on_cancel(self) -> None:
+                    if backend._on_cancel is not None:
+                        backend._on_cancel()
+
+            bridge = _JobViewSignalBridge()
+            if self._on_pause is not None:
+                bus.connect(
+                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "suspendRequested", bridge.on_suspend
+                )
+            if self._on_resume is not None:
+                bus.connect(
+                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "resumeRequested", bridge.on_resume
+                )
+            if self._on_cancel is not None:
+                bus.connect(
+                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "cancelRequested", bridge.on_cancel
+                )
+            self._signal_bridge = bridge
+        except Exception:
+            log.debug("Could not connect KIO JobViewV2 signals", exc_info=True)
+
+    def _disconnect_view_signals(self, path: str) -> None:
+        bridge = self._signal_bridge
+        self._signal_bridge = None
+        if bridge is None or not path:
+            return
+        try:
+            from PySide6.QtDBus import QDBusConnection
+
+            bus = QDBusConnection.sessionBus()
+            if not bus.isConnected():
+                return
+            if self._on_pause is not None:
+                bus.disconnect(
+                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "suspendRequested", bridge.on_suspend
+                )
+            if self._on_resume is not None:
+                bus.disconnect(
+                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "resumeRequested", bridge.on_resume
+                )
+            if self._on_cancel is not None:
+                bus.disconnect(
+                    JOBVIEW_SERVICE, path, JOBVIEW_INTERFACE, "cancelRequested", bridge.on_cancel
+                )
+        except Exception:
+            pass
+
     def _ensure_view(self) -> bool:
         if self._view_path:
             return True
+        capabilities = 0
+        if self._on_cancel is not None:
+            capabilities |= JOBVIEW_CAP_KILLABLE
+        if self._on_pause is not None or self._on_resume is not None:
+            capabilities |= JOBVIEW_CAP_SUSPENDABLE
         reply = self._call(
             JOBVIEW_PATH,
             JOBVIEW_SERVER_INTERFACE,
             "requestView",
-            [self._app_name, self._icon_name, 0],
+            [self._app_name, self._icon_name, capabilities],
             wait_for_reply=True,
         )
         if reply is None:
@@ -376,18 +468,43 @@ class LinuxKioJobViewBackend:
         if not path or not path.startswith("/"):
             return False
         self._view_path = path
+        self._last_info = None
+        self._last_suspended = None
+        self._last_percent = None
+        self._connect_view_signals(path)
         return True
 
     def _terminate_view(self, error_message: str = "") -> None:
-        if not self._view_path:
+        path = self._view_path
+        if not path:
             return
+        self._disconnect_view_signals(path)
         self._call(
-            self._view_path,
+            path,
             JOBVIEW_INTERFACE,
             "terminate",
             [error_message],
         )
         self._view_path = ""
+        self._last_info = None
+        self._last_suspended = None
+        self._last_percent = None
+
+    def _set_info(self, text: str) -> None:
+        if text != self._last_info:
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setInfoMessage", [text])
+            self._last_info = text
+
+    def _set_suspended(self, suspended: bool) -> None:
+        if suspended != self._last_suspended:
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [suspended])
+            self._last_suspended = suspended
+
+    def _set_percent(self, percent: int) -> None:
+        clamped = max(0, min(100, int(percent)))
+        if clamped != self._last_percent:
+            self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [clamped])
+            self._last_percent = clamped
 
     def apply(self, state: TaskbarState) -> None:
         if self._closed or state == self._last_state:
@@ -411,15 +528,17 @@ class LinuxKioJobViewBackend:
 
         if status == TaskbarStatus.PAUSED:
             percent = int(round((clamp_progress(state.progress) or 0.0) * 100))
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [percent])
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [True])
+            self._set_percent(percent)
+            self._set_info("Paused")
+            self._set_suspended(True)
         elif status == TaskbarStatus.INDETERMINATE:
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [False])
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setInfoMessage", ["Preparing..."])
+            self._set_suspended(False)
+            self._set_info("Preparing...")
         elif status == TaskbarStatus.NORMAL:
             percent = int(round((clamp_progress(state.progress) or 0.0) * 100))
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setSuspended", [False])
-            self._call(self._view_path, JOBVIEW_INTERFACE, "setPercent", [percent])
+            self._set_suspended(False)
+            self._set_info("")
+            self._set_percent(percent)
 
     def request_attention(self) -> None:
         if self._closed:
