@@ -2,7 +2,7 @@
 set -euo pipefail
 
 FORMAT="${1:-all}"
-NUITKA_MODE="${2:-standalone}"
+NUITKA_MODE="${2:-portable}"
 BUILDER="${3:-nuitka}"
 CLI_ONEFILE="${4:-0}"
 ROOT="/workspace"
@@ -18,8 +18,8 @@ case "$FORMAT" in
   *) echo "Unknown build format: $FORMAT (choose all, flatpak, gui, appimage, or cli)" >&2; exit 2 ;;
 esac
 case "$NUITKA_MODE" in
-  onefile|standalone) ;;
-  *) echo "Unknown Nuitka mode: $NUITKA_MODE (choose onefile or standalone)" >&2; exit 2 ;;
+  onefile|portable) ;;
+  *) echo "Unknown Nuitka mode: $NUITKA_MODE (choose onefile or portable)" >&2; exit 2 ;;
 esac
 case "$BUILDER" in
   nuitka|pyinstaller|both) ;;
@@ -69,8 +69,12 @@ build_gui_nuitka() {
   local suffix="$(builder_marker nuitka)"
   sync_packager nuitka-build
   rm -rf "$NUITKA_OUT"
+  local nuitka_cli_mode="$NUITKA_MODE"
+  if [[ "$nuitka_cli_mode" == portable ]]; then
+    nuitka_cli_mode="standalone"
+  fi
   uv run --no-sync --group desktop --extra nuitka-build python -m nuitka \
-    --mode="$NUITKA_MODE" \
+    --mode="$nuitka_cli_mode" \
     --enable-plugins=pyside6 \
     --include-qt-plugins=qml \
     --include-package=RQrive \
@@ -81,9 +85,9 @@ build_gui_nuitka() {
     packaging/entrypoint.py
 
   local app="$(version)"
-  if [[ "$NUITKA_MODE" == standalone ]]; then
+  if [[ "$NUITKA_MODE" == portable ]]; then
     tar -C "$NUITKA_OUT" -czf \
-      "$OUT/RQrive-${app}-linux-x86_64${suffix}-standalone.tar.gz" entrypoint.dist
+      "$OUT/RQrive-${app}-linux-x86_64${suffix}-portable.tar.gz" entrypoint.dist
   else
     local artifact="$OUT/RQrive-${app}-linux-x86_64${suffix}-onefile"
     cp "$NUITKA_OUT/RQrive" "$artifact"
@@ -198,7 +202,7 @@ build_cli_nuitka() {
     --output-dir="$cli_standalone" --output-filename=RQrive-cli \
     packaging/cli_entrypoint.py
   tar -C "$cli_standalone" -czf \
-    "$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-standalone.tar.gz" cli_entrypoint.dist
+    "$OUT/RQrive-cli-${app}-linux-x86_64${suffix}-portable.tar.gz" cli_entrypoint.dist
 
   if [[ "$CLI_ONEFILE" == 1 ]]; then
     local cli_onefile="$OUT/.build/cli-nuitka-onefile"
@@ -218,7 +222,7 @@ build_gui() {
     case "$backend" in
       nuitka)
         build_gui_nuitka
-        if [[ "$NUITKA_MODE" == standalone ]]; then
+        if [[ "$NUITKA_MODE" == portable ]]; then
           build_appimage nuitka
         fi
         ;;
@@ -294,7 +298,7 @@ build_flatpak() {
 
 if [[ "$FORMAT" == appimage ]]; then
   FORMAT="gui"
-  NUITKA_MODE="standalone"
+  NUITKA_MODE="portable"
 fi
 
 case "$FORMAT" in

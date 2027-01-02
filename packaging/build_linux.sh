@@ -3,7 +3,7 @@ set -euo pipefail
 
 FORMAT="all"
 BUILDER="nuitka"
-NUITKA_MODE="standalone"
+NUITKA_MODE="portable"
 ENGINE="auto"
 BUILDER_SET=0
 CLI_ONEFILE=0
@@ -13,13 +13,13 @@ usage() {
 Build Linux x86_64 packages.
 
 By default, this script builds:
-  - CLI portable standalone archive (Nuitka, inside Ubuntu 22.04 / glibc 2.35 container)
+  - CLI portable archive (Nuitka, inside Ubuntu 22.04 / glibc 2.35 container)
   - GUI Flatpak bundle (on the host via flatpak-builder)
 
 Usage: bash packaging/build_linux.sh [options]
   --builder nuitka|pyinstaller|both              Builder for container targets (default: nuitka)
   --format all|flatpak|cli|gui|appimage          Output to create (default: all)
-  --nuitka-mode standalone|onefile               Nuitka GUI mode for opt-in --format gui (default: standalone)
+  --nuitka-mode portable|onefile                 Nuitka GUI mode for opt-in --format gui (default: portable)
   --cli-onefile                                  Also build the CLI onefile executable (opt-in)
   --container auto|docker|podman                 Container engine (default: auto)
   -h, --help                                     Show this help
@@ -30,11 +30,11 @@ Builders:
   both         Build both and include the builder in artifact names
 
 Formats:
-  all          Default: CLI portable standalone (Nuitka) and GUI Flatpak bundle
+  all          Default: CLI portable (Nuitka) and GUI Flatpak bundle
   flatpak      GUI single-file .flatpak bundle only (built on host)
-  cli          CLI portable standalone archive only (add --cli-onefile for onefile)
-  gui          Opt-in: GUI standalone + AppImage (or Nuitka onefile with --nuitka-mode onefile)
-  appimage     Opt-in: alias for gui (standalone mode)
+  cli          CLI portable archive only (add --cli-onefile for onefile)
+  gui          Opt-in: GUI portable + AppImage (or Nuitka onefile with --nuitka-mode onefile)
+  appimage     Opt-in: alias for gui (portable mode)
 USAGE
 }
 
@@ -67,7 +67,7 @@ case "$FORMAT" in
   *) echo "Unknown format: $FORMAT" >&2; exit 2 ;;
 esac
 case "$NUITKA_MODE" in
-  onefile|standalone) ;;
+  onefile|portable) ;;
   *) echo "Unknown Nuitka mode: $NUITKA_MODE" >&2; exit 2 ;;
 esac
 case "$ENGINE" in
