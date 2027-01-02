@@ -192,9 +192,10 @@ def build_parser() -> argparse.ArgumentParser:
     _token_arg(master, "master")
     master.add_argument("--email", required=True)
     download = sub.add_parser("download", help="Download a Drive URL")
-    download.add_argument("--url", required=True)
-    download.add_argument("--output-dir", required=True)
-    download.add_argument("--email", required=True, help="Account email (see `accounts list`)")
+    download.add_argument("url_pos", nargs="?", metavar="URL", help="Drive file or folder URL (same as --url)")
+    download.add_argument("--url", default="", help="Drive file or folder URL")
+    download.add_argument("--output-dir", default=".", help="Destination directory (default: ./)")
+    download.add_argument("--email", default="", help="Account email (default: default account; see `accounts list`)")
     _token_arg(download, "oauth")
     _token_arg(download, "master")
     master_output = download.add_mutually_exclusive_group()
@@ -252,15 +253,114 @@ def _validate_master(oauth: GpsoauthClient, email: str, token: str, android_id: 
     return android_id
 
 
+class _CliProgressBar:
+    """Single-line progress display using tqdm when installed, else a compact fallback."""
+
+    def __init__(self, stream: Any = None):
+        self._stream = stream if stream is not None else sys.stderr
+        self._is_tty = bool(getattr(self._stream, "isatty", lambda: False)())
+        self._tqdm: Any | None = None
+        self._last_downloaded = 0
+        self._last_len = 0
+        self._last_text = ""
+        try:
+            from tqdm import tqdm as _tqdm_cls  # type: ignore[import-not-found]
+
+            self._tqdm = _tqdm_cls(
+                total=None,
+                unit="B",
+                unit_scale=True,
+                unit_divisor=1024,
+                dynamic_ncols=True,
+                leave=False,
+                file=self._stream,
+                disable=not self._is_tty,
+            )
+        except Exception:
+            self._tqdm = None
+
+    def update(self, snapshot: dict[str, Any]) -> None:
+        if not self._is_tty:
+            return
+        total = int(snapshot.get("totalBytes") or 0)
+        downloaded = int(snapshot.get("downloadedBytes") or 0)
+        size_known = bool(snapshot.get("sizeKnown"))
+        status = str(snapshot.get("status") or "")
+        detail = str(snapshot.get("currentFile") or snapshot.get("detailText") or status)
+        if len(detail) > 36:
+            detail = detail[:33] + "..."
+
+        if self._tqdm is not None:
+            if size_known and total > 0 and self._tqdm.total != total:
+                self._tqdm.total = total
+                self._tqdm.refresh()
+            delta = max(0, downloaded - self._last_downloaded)
+            if delta:
+                self._tqdm.update(delta)
+                self._last_downloaded = downloaded
+            self._tqdm.set_postfix_str(detail, refresh=True)
+            return
+
+        progress = snapshot.get("progress")
+        if size_known and total > 0 and isinstance(progress, (int, float)) and progress >= 0:
+            pct = max(0, min(100, int(round(progress * 100))))
+            filled = int(pct / 5)
+            bar = "#" * filled + "-" * (20 - filled)
+            dl_txt = str(snapshot.get("downloadedText") or f"{downloaded} B")
+            tot_txt = str(snapshot.get("totalText") or f"{total} B")
+            spd_txt = str(snapshot.get("speedText") or "")
+            eta_txt = str(snapshot.get("etaText") or "")
+            parts = [f"[{bar}] {pct:3d}%", f"{dl_txt}/{tot_txt}"]
+            if spd_txt and spd_txt != "-":
+                parts.append(spd_txt)
+            if eta_txt and eta_txt != "-":
+                parts.append(f"ETA {eta_txt}")
+            if detail:
+                parts.append(detail)
+            line = " ".join(parts)
+        else:
+            line = f"{status or 'working'}: {detail}" if detail else (status or "working")
+        if line == self._last_text:
+            return
+        pad = max(0, self._last_len - len(line))
+        self._stream.write("\r" + line + (" " * pad))
+        self._stream.flush()
+        self._last_len = len(line)
+        self._last_text = line
+
+    def close(self) -> None:
+        if self._tqdm is not None:
+            try:
+                self._tqdm.close()
+            except Exception:
+                pass
+            self._tqdm = None
+        elif self._is_tty and self._last_len:
+            self._stream.write("\r" + (" " * self._last_len) + "\r")
+            self._stream.flush()
+            self._last_len = 0
+            self._last_text = ""
+
+
 def _download(args: argparse.Namespace, paths: AppPaths, backend: ReadPriorityBackend, vault: CredentialVault, oauth: GpsoauthClient, auth: AuthService) -> int:
-    email = args.email.strip()
+    url = (args.url or args.url_pos or "").strip()
+    if not url:
+        raise ValueError("Missing Drive URL. Pass a positional URL or --url.")
+    email = (args.email or "").strip()
     if (args.oauth_token or args.oauth_token_stdin) and (args.master_token or args.master_token_stdin):
         raise AuthError("Choose either --oauth-token or --master-token, not both.")
     oauth_token = _read_secret(args, "oauth")
     master_token = _read_secret(args, "master")
     if (args.store_master_token or args.print_master_token) and not (oauth_token or master_token):
         raise AuthError("Token storage/output flags require --oauth-token or --master-token.")
-    account = _account_for_email(auth, email)
+    if email:
+        account = _account_for_email(auth, email)
+    else:
+        account = auth.default_account()
+        if account is not None:
+            email = account.email
+        elif not (oauth_token or master_token):
+            raise AuthError("No default account configured. Pass --email or run `rqrive-cli accounts set-default --email ...`.")
     if oauth_token:
         if args.store_master_token:
             if not backend.can_store():
@@ -300,12 +400,13 @@ def _download(args: argparse.Namespace, paths: AppPaths, backend: ReadPriorityBa
         drive_auth = auth
     def drive_factory(account_id: str) -> DriveClient:
         return DriveClient(drive_auth, account_id)
-    manager = DownloadManager(drive_factory, listener=lambda event: print(event.get("job", {}).get("detailText", ""), file=sys.stderr), options=ManagerOptions())
+    manager = DownloadManager(drive_factory, options=ManagerOptions())
+    progress_bar = _CliProgressBar(sys.stderr)
     taskbar = create_cli_taskbar()
     download_started = False
     attention_requested = False
     try:
-        initial = manager.add_job(args.url, account_id=account_id, account_email=account_email,
+        initial = manager.add_job(url, account_id=account_id, account_email=account_email,
             destination=args.output_dir, file_dedup_mode=args.file_dedup,
             folder_dedup_mode=args.folder_dedup,
             drive_file_shortcut_mode=args.drive_file_shortcuts,
@@ -317,13 +418,15 @@ def _download(args: argparse.Namespace, paths: AppPaths, backend: ReadPriorityBa
             snapshot = manager.job_snapshot(initial["id"])
             if snapshot is None:
                 raise RuntimeError("Download job disappeared.")
+            progress_bar.update(snapshot)
             taskbar.apply(resolve_cli_state(snapshot))
             if snapshot.get("isFinished"):
                 final = snapshot
                 break
             if time.monotonic() >= deadline:
                 raise RuntimeError("Download did not finish before the 24-hour limit.")
-            time.sleep(0.05)
+            time.sleep(0.1)
+        progress_bar.close()
         if final.get("status") in ("completed", "failed"):
             taskbar.request_attention()
             attention_requested = True
@@ -331,10 +434,12 @@ def _download(args: argparse.Namespace, paths: AppPaths, backend: ReadPriorityBa
         print(summary, file=sys.stderr if args.print_master_token else sys.stdout)
         return 0 if final.get("status") == "completed" else 1
     except Exception:
+        progress_bar.close()
         if download_started and not attention_requested:
             taskbar.request_attention()
         raise
     finally:
+        progress_bar.close()
         taskbar.close()
         manager.shutdown(wait=True)
 
